@@ -2,6 +2,8 @@
  *
  *   POST /api/register-parish   self-service church registration and provisioning   (provision.js)
  *   POST /api/setup-parish      one-time parish setup: admin/priest adds the parish officials (setup.js)
+ *   POST /api/stations          optional stations: stations, positions, leader accounts (stations.js)
+ *   POST /api/account/change-password   any signed-in user changes their own password (stations.js)
  *   POST /api/platform/*        super admin: approve / reject / request info / suspend / restore, support sessions (platform.js)
  *   POST /presign-upload        parish documents -> R2 (existing)
  *   POST /presign-download      parish documents <- R2 (existing)
@@ -17,6 +19,7 @@ import { verifyIdToken, getDoc } from './firebase.js';
 import { registerParish, ApiError } from './provision.js';
 import { parishAction, impersonate } from './platform.js';
 import { setupParish } from './setup.js';
+import { stationsApi, changePassword } from './stations.js';
 
 /* ---------- CORS: ALLOWED_ORIGIN may list several origins, comma separated ---------- */
 function allowedOrigin(env, request) {
@@ -91,6 +94,16 @@ export default {
         if (e instanceof ApiError) return json(env, request, e.status, { error: e.message, code: e.code, field: e.field || '' });
         console.error('setup-parish', e && e.message);
         return json(env, request, 500, { error: 'The setup service is temporarily unavailable. Nothing was saved; please try again.' });
+      }
+    }
+
+    const TRUSTED = { '/api/stations': stationsApi, '/api/account/change-password': changePassword };
+    if (TRUSTED[url.pathname]) {
+      try { return json(env, request, 200, await TRUSTED[url.pathname](env, user, body)); }
+      catch (e) {
+        if (e instanceof ApiError) return json(env, request, e.status, { error: e.message, code: e.code, field: e.field || '' });
+        console.error(url.pathname, e && e.message);
+        return json(env, request, 500, { error: 'The service is temporarily unavailable. If you do not see a success message, nothing was changed; refresh and check.' });
       }
     }
 

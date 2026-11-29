@@ -67,13 +67,51 @@ const ROLES0=[
  {key:'super',label:'Super Admin',scope:'Platform',landing:'/super-admin',desc:'Platform owner: approves, suspends and supports the parishes on PARISH YETU.',perms:['platform']},
  {key:'diocese',label:'Diocesan Administrator',scope:'Diocese',landing:'/diocese',desc:'Consolidated view of deaneries, parishes, reports and submissions.',perms:['diocese','reports','governance','settings','giving']},
  {key:'deanery',label:'Deanery Administrator',scope:'Deanery',landing:'/diocese',desc:'Oversees parishes within the deanery and reviews submissions.',perms:['diocese','reports','governance']},
- {key:'priest',label:'Parish Priest',scope:'Parish',landing:'/dashboard',desc:'Pastoral leader with full parish visibility including confidential care.',perms:['dash','parishioners','families','sacraments','masses','pastoral','scc','ministries','events','sermons','catechesis','finance','assets','projects','documents','comms','reports','governance','pii','giving','private','write']},
- {key:'admin',label:'Parish Administrator',scope:'Parish',landing:'/dashboard',desc:'Runs parish operations, records and day-to-day administration.',perms:['dash','parishioners','families','sacraments','masses','scc','ministries','events','sermons','catechesis','assets','projects','documents','comms','reports','governance','settings','pii','write']},
+ {key:'priest',label:'Parish Priest',scope:'Parish',landing:'/dashboard',desc:'Pastoral leader with full parish visibility including confidential care.',perms:['dash','stations','parishioners','families','sacraments','masses','pastoral','scc','ministries','events','sermons','catechesis','finance','assets','projects','documents','comms','reports','governance','pii','giving','private','write']},
+ {key:'admin',label:'Parish Administrator',scope:'Parish',landing:'/dashboard',desc:'Runs parish operations, records and day-to-day administration.',perms:['dash','stations','parishioners','families','sacraments','masses','scc','ministries','events','sermons','catechesis','assets','projects','documents','comms','reports','governance','settings','pii','write']},
  {key:'secretary',label:'Parish Secretary',scope:'Parish',landing:'/dashboard',desc:'Registrations, certificates, Mass intentions, documents and communication.',perms:['dash','parishioners','families','sacraments','masses','scc','ministries','events','sermons','catechesis','documents','comms','reports','pii','write']},
  {key:'finance',label:'Finance Officer',scope:'Parish',landing:'/dashboard',desc:'Collections, expenses, budgets, accounting, projects and assets.',perms:['dash','finance','accounting','assets','projects','documents','reports','giving','write']},
  {key:'scc',label:'SCC Leader',scope:'SCC',landing:'/dashboard',desc:'Leads a Small Christian Community: members, meetings and attendance.',perms:['dash','scc','families','parishioners','events','comms','write']},
+ {key:'station',label:'Station Leader',scope:'Station',landing:'/station',desc:'Holds one or more positions at a parish station. Sees only the modules the parish enabled for the station and assigned to their positions.',perms:['station']},
  {key:'parishioner',label:'Parishioner',scope:'Personal',landing:'/dashboard',desc:'Simplified portal for family, giving, Mass schedule and requests.',perms:['portal']}
 ];
+
+/* ---------- optional stations ----------
+   Module catalogue shared by Station Management (/stations) and the station workspace (/station).
+   coll = the EXISTING parish collection the records live in (tagged with stationId; HQ records have none).
+   Mirrors MODULES in r2-worker/src/stations.js and the sCan() checks in firestore.rules. */
+const STATION_MODULES=[
+ {k:'members',g:'People management',label:'Member records',coll:'parishioners',acts:['view','create','edit','export']},
+ {k:'families',g:'People management',label:'Family records',coll:'families',acts:['view','create','edit','export']},
+ {k:'cwa',g:'Church activities',label:'CWA',coll:'stationRecords',acts:['view','create','edit','delete','export']},
+ {k:'scc',g:'Church activities',label:'SCCs',coll:'sccs',acts:['view','create','edit','export']},
+ {k:'catechesis',g:'Church activities',label:'Catechesis',coll:'catechesis',acts:['view','create','edit','delete','export']},
+ {k:'ministries',g:'Church activities',label:'Ministries & associations',coll:'ministries',acts:['view','create','edit','delete','export']},
+ {k:'events',g:'Church activities',label:'Events & activities',coll:'events',acts:['view','create','edit','delete','export']},
+ {k:'attendance',g:'Church activities',label:'Attendance',coll:'stationRecords',acts:['view','create','edit','delete','export']},
+ {k:'collections',g:'Financial management',label:'Collections',coll:'transactions',acts:['view','create','edit','export']},
+ {k:'expenses',g:'Financial management',label:'Expenses',coll:'expenses',acts:['view','create','edit','approve','export']},
+ {k:'budgets',g:'Financial management',label:'Budgets',coll:'budgets',acts:['view','create','edit','export']},
+ {k:'communications',g:'Administration',label:'Communications',coll:'messages',acts:['view','create','edit','delete']},
+ {k:'assets',g:'Administration',label:'Assets',coll:'assets',acts:['view','create','edit','delete','export']},
+ {k:'sacraments',g:'Sacramental & pastoral',label:'Sacramental records',coll:'sacraments',acts:['view','create','edit']},
+ {k:'reports',g:'Reporting',label:'Station reports',coll:'stationReports',acts:['view','create','edit']}
+];
+const STATION_ACTIONS=['view','create','edit','delete','approve','export','manage'];
+const stationMod=k=>STATION_MODULES.find(m=>m.k===k);
+/* Kenyan phone numbers -> E.164; phone-only accounts sign in with an internal identifier on the reserved
+   .invalid domain (never a real mailbox). Same logic as r2-worker/src/phone.js. */
+const Phone={domain:'phone.parishyetu.invalid',
+ norm(raw){let s=String(raw==null?'':raw).replace(/[\s().-]/g,'');if(!s)return '';if(s.startsWith('+'))s=s.slice(1);else if(s.startsWith('00'))s=s.slice(2);if(/^0[17]\d{8}$/.test(s))s='254'+s.slice(1);else if(/^[17]\d{8}$/.test(s))s='254'+s;return /^254[17]\d{8}$/.test(s)?'+'+s:''},
+ authEmail(e164){return e164.replace(/^\+/,'')+'@'+this.domain},
+ isAuthEmail(e){return String(e||'').toLowerCase().endsWith('@'+this.domain)},
+ local(e164){return String(e164||'').replace(/^\+254/,'0')},
+ /* Same policy the Worker enforces. */
+ problem(pw,e164){pw=String(pw||'');if(pw.length<8)return 'Use at least 8 characters.';if(!/[A-Za-z]/.test(pw)||!/\d/.test(pw))return 'Use a mix of letters and numbers.';if(e164&&pw.replace(/\D/g,'').includes(e164.slice(-9)))return 'Do not use your phone number in your password.';if(/^(.)\1+$/.test(pw)||/^(password|parish|church)\d*$/i.test(pw))return 'That password is too easy to guess.';return ''}
+};
+/* Trusted Worker API (station management, password change). Errors carry the Worker's message and field. */
+const Api={async call(path,body){const fu=FB.auth&&FB.auth.currentUser;if(!fu)throw Object.assign(new Error('Please sign in again.'),{code:'auth/requires-recent-login'});const tok=await fu.getIdToken();let r;try{r=await fetch(FB.api+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body||{})})}catch(e){throw Object.assign(new Error('Cannot reach the PARISH YETU service. Check your connection and try again.'),{code:'unavailable'})}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||('The request was refused ('+r.status+').')),{code:j.code||String(r.status),field:j.field||''});return j},
+ stations(action,body){return this.call('/api/stations',{...(body||{}),action})}};
 
 /* ===== PARISH YETU · Firebase data layer ===== */
 const FB=window.FB||{ok:false};
@@ -100,7 +138,7 @@ const Ctx={parishId:null,parishes:[],profile:null};
 const Boot={error:null,notice:null,
  /* Pages may set window.PARISHOS_LOGIN (e.g. the platform console uses /super-admin/login). */
  loginPath(){return window.PARISHOS_LOGIN||'/login'},
- guard(fn){return this.ready.then(()=>{if(this.error){this.showError(this.error);return}if(!Auth.user()){location.replace(this.loginPath());return}fn()})},
+ guard(fn){return this.ready.then(()=>{if(this.error){this.showError(this.error);return}const u=Auth.user();if(!u){location.replace(this.loginPath());return}if(u.mustChangePassword&&location.pathname.replace(/\/$/,'')!=='/account'){location.replace('/account');return}fn()})},
  showError(e){
   const msg=Boot.explain(e);
   document.body.innerHTML=`<div style="min-height:100vh;display:grid;place-items:center;background:#F7F3E8;font-family:Quicksand,system-ui,sans-serif;padding:24px"><div style="max-width:520px;background:#fff;border:1px solid #E8E5DD;border-radius:12px;padding:28px;box-shadow:0 4px 14px rgba(17,19,21,.06)"><h2 style="color:#6E1725;margin-bottom:8px">${esc(msg.title)}</h2><p style="color:#5d6065;line-height:1.6">${esc(msg.body)}</p><div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap"><button id="bt-retry" class="btn p">Try again</button><button id="bt-out" class="btn">Sign out</button></div></div></div>`;
@@ -125,7 +163,7 @@ const Dir={_c:null,
 };
 
 /* ---------- empty cache skeleton ---------- */
-function EMPTY(){const d={parish:{name:'No church selected',short:'—',deanery:'',diocese:'',archdiocese:'',priest:'',phone:'',email:'',address:'',outstations:[],patron:'',stats:{}},settings:{...SETTINGS0},roles:jclone(ROLES0),users:[],parishes:[]};Object.keys(ACCESS).forEach(k=>d[k]=[]);['notifications','auditLogs','requests','submissions'].forEach(k=>d[k]=d[k]||[]);return d}
+function EMPTY(){const d={parish:{name:'No church selected',short:'—',deanery:'',diocese:'',archdiocese:'',priest:'',phone:'',email:'',address:'',outstations:[],patron:'',stats:{}},settings:{...SETTINGS0},roles:jclone(ROLES0),users:[],parishes:[]};Object.keys(ACCESS).forEach(k=>d[k]=[]);['notifications','auditLogs','requests','submissions','stationRecords','stationReports'].forEach(k=>d[k]=d[k]||[]);return d}
 
 /* ---------- DB ---------- */
 const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve(),_failed:false,
@@ -179,6 +217,29 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
    pid=u.parishId;
    Ctx.parishId=pid;
    if(!pid){this._index();return}
+  }
+
+  /* ---------- STATION LEADER: their own station only ---------- */
+  else if(u.role==='station'){
+   pid=u.parishId;Ctx.parishId=pid;d.station=null;
+   if(!pid){const e=new Error('No church is assigned to your account.');e.code='parishos/no-church';throw e}
+   const pref=db.collection('parishes').doc(pid);
+   if(u.mustChangePassword){ // only the parish name loads until the initial password is changed (rules agree)
+    const ps=await pref.get().catch(()=>null);d.parish={...d.parish,...(ps&&ps.exists?ps.data():{}),id:pid};this._index();return}
+   const [ps,ss,st]=await Promise.all([pref.get(),pref.collection('config').doc('settings').get(),pref.collection('stations').doc(u.stationId||'none').get()]);
+   d.parish={outstations:[],stats:{},...(ps.exists?ps.data():{}),id:pid};
+   d.settings={...SETTINGS0,...(ss.exists?ss.data():{})};
+   d.station=st.exists?{...st.data(),id:st.id}:null;
+   u.organization=d.parish.name||u.organization;
+   if(!d.station||d.station.status!=='active'){this._index();return}
+   const jobs=[];
+   Station.mods(u).forEach(m=>{
+    let q=pref.collection(m.coll).where('stationId','==',d.station.id);
+    if(m.coll==='stationRecords')q=q.where('module','==',m.k);
+    jobs.push(q.limit((ACCESS[m.coll]&&ACCESS[m.coll].limit)||800).get().then(s=>{const rows=s.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o});d[m.coll]=(d[m.coll]||[]).filter(r=>!rows.some(x=>x.id===r.id)).concat(rows).sort((a,b)=>(b._c||0)-(a._c||0))}));
+   });
+   await Promise.all(jobs);
+   this._index();return;
   }
 
   /* ---------- PARISH STAFF: their assigned parish, no fallback ---------- */
@@ -360,8 +421,8 @@ const Members={
 
 /* ---------- Auth ---------- */
 const AUTH_MSG={
- 'auth/invalid-email':'That email address is not valid.','auth/user-disabled':'This account has been disabled.',
- 'auth/user-not-found':'Email or password is incorrect.','auth/wrong-password':'Email or password is incorrect.','auth/invalid-credential':'Email or password is incorrect.','auth/invalid-login-credentials':'Email or password is incorrect.',
+ 'auth/invalid-email':'That email address is not valid.','auth/user-disabled':'This account has been suspended. Contact your parish office.',
+ 'auth/user-not-found':'Email or password is incorrect.','auth/wrong-password':'Email or password is incorrect.','auth/invalid-credential':'Email / phone number or password is incorrect.','auth/invalid-login-credentials':'Email or password is incorrect.',
  'auth/email-already-in-use':'An account with this email already exists. Sign in instead, or reset your password.',
  'auth/weak-password':'Choose a stronger password (at least 8 characters).','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.',
  'auth/network-request-failed':'Cannot reach the server. Check your connection and try again.','permission-denied':'The database refused the request. Please try again or contact your parish office.',
@@ -396,7 +457,7 @@ const Auth={_u:null,_fu:null,_registering:false,
  can(p){const u=this._u;if(!u)return false;const r=roleDef(u.role);return !!r&&r.perms.includes(p)},
  session(p,fu){
   const r=roleDef(p.role);if(!r)throw Object.assign(new Error('Unknown role'),{code:'parishos/denied'});
-  return{id:fu.uid,name:p.name,email:p.email,role:p.role,roleLabel:r.label,scope:r.scope,organization:p.organization||'',title:p.title||r.label,avatar:initials(p.name),permissions:r.perms,personId:p.personId||'',sccId:p.sccId||'',landing:r.landing,parishId:p.parishId||'',dioceseId:p.dioceseId||'',deanery:p.deanery||''};
+  return{id:fu.uid,name:p.name,email:p.email,role:p.role,roleLabel:r.label,scope:r.scope,organization:p.organization||'',title:p.title||r.label,avatar:initials(p.name),permissions:r.perms,personId:p.personId||'',sccId:p.sccId||'',landing:r.landing,parishId:p.parishId||'',dioceseId:p.dioceseId||'',deanery:p.deanery||'',stationId:p.stationId||'',stationName:p.stationName||'',positionIds:p.positionIds||[],stationPerms:p.perms||{},phone:p.phone||'',mustChangePassword:p.mustChangePassword===true};
  },
  async resolve(fu){
   this._fu=fu;
@@ -415,9 +476,11 @@ const Auth={_u:null,_fu:null,_registering:false,
   if(superClaim&&p.role!=='super')p={...p,role:'super'};
   this._u=this.session(p,fu);this._u.superAdmin=superClaim;this._u.impersonatedBy=String(claims.impersonatedBy||'');Ctx.profile=p;
  },
+ /* identifier: an email address, or a phone number for station leaders (mapped to their internal identifier). */
+ loginId(id){id=String(id||'').trim();if(id.includes('@'))return id;const e=Phone.norm(id);if(!e)throw Object.assign(new Error('Enter your email address or your phone number (e.g. 0712345678).'),{code:'parishos/bad-identifier'});return Phone.authEmail(e)},
  async login(email,pw,remember){
   await FB.auth.setPersistence(remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION);
-  const cred=await FB.auth.signInWithEmailAndPassword(String(email).trim(),pw);
+  const cred=await FB.auth.signInWithEmailAndPassword(this.loginId(email),pw);
   await this.resolve(cred.user);
   if(Boot.notice==='suspended')throw Object.assign(new Error(AUTH_MSG['parishos/suspended']),{code:'parishos/suspended'});
   if(!this._u)throw Object.assign(new Error(AUTH_MSG['parishos/no-profile']),{code:'parishos/no-profile'});
@@ -482,13 +545,22 @@ const Auth={_u:null,_fu:null,_registering:false,
   this._registering=true;
   try{await Members.completeProfile(fu,{uid:fu.uid,name:o.name,phone:o.phone,parishId:o.parishId});await this.resolve(fu);return this._u}finally{this._registering=false}
  },
- reset(email){return FB.auth.sendPasswordResetEmail(String(email).trim())},
+ /* Email reset links only go to real email addresses. Phone accounts are reset by the parish office. */
+ reset(email){const e=String(email).trim();if(!e.includes('@')||Phone.isAuthEmail(e))return Promise.reject(Object.assign(new Error('Accounts that sign in with a phone number are reset by your parish priest or administrator. Contact them for a new temporary password.'),{code:'parishos/phone-reset'}));return FB.auth.sendPasswordResetEmail(e)},
  async requestChurch(o){
   await FB.db.collection('churchRequests').add({name:o.name,town:o.town||'',diocese:o.diocese||'',contactName:o.contactName,contactEmail:o.contactEmail,notes:o.notes||'',status:'open',createdAt:ts()});
  },
  async logout(){this._u=null;try{await FB.auth.signOut()}catch(e){}try{sessionStorage.removeItem('parishos.parish')}catch(e){}}
 };
 const can=p=>Auth.can(p);
+/* What a station leader may do = module enabled for the station AND action in their positions' permissions.
+   The UI uses this to build navigation and buttons; firestore.rules enforce the same on every request. */
+const Station={
+ doc(){return DB.load().station||null},
+ can(mod,act,u){u=u||Auth.user();const s=this.doc();if(!u||u.role!=='station'||!s||s.status!=='active')return false;return !!(s.modules&&s.modules[mod])&&(u.stationPerms[mod]||[]).includes(act||'view')},
+ mods(u){u=u||Auth.user();const s=this.doc();return STATION_MODULES.filter(m=>s&&s.modules&&s.modules[m.k]&&(u.stationPerms[m.k]||[]).includes('view'))},
+ nav(u){const items=[['Station Overview','/station','station'],...this.mods(u).map(m=>[m.label,'/station#'+m.label,'station']),['My Account','/account','station']];return[{g:u.stationName||'My Station',i:'pin',items}]}
+};
 
 /* ---------- start-up ---------- */
 Boot.ready=(async()=>{
@@ -638,6 +710,7 @@ const NAV=[
  {g:'Pastoral',i:'pastoral',items:[['Pastoral Care','/pastoral','pastoral'],['Prayer Requests','/pastoral#Prayer Requests','pastoral'],['Catechesis','/catechesis','catechesis'],['Formation','/catechesis#Confirmation','catechesis'],['Visits','/pastoral#Visits','pastoral']]},
  {g:'Community',i:'comm',items:[['Events','/events','events'],['Seminars','/events#Seminars','events'],['Youth','/events#Youth','events'],['Children','/events#Children','events']]},
  {g:'Stewardship',i:'steward',items:[['Giving','/finance#Offerings','finance'],['Collections','/finance#Collections','finance'],['Expenses','/finance#Expenses','finance'],['Accounting','/accounting','accounting'],['Budgets','/finance#Budgets','finance'],['Projects','/projects','projects'],['Assets','/assets','assets']]},
+ {g:'Station Management',i:'pin',items:[['Station Overview','/stations','stations'],['All Stations','/stations#All Stations','stations'],['Station Leadership','/stations#Station Leadership','stations'],['Positions & Permissions','/stations#Positions & Permissions','stations'],['Station Reports','/stations#Station Reports','stations']]},
  {g:'Communication',i:'msg',items:[['Announcements','/communications','comms'],['SMS / Email','/communications#SMS / Email','comms'],['Notifications','/communications#Notifications','comms']]},
  {g:'Administration',i:'admin',items:[['Documents','/documents','documents'],['Staff','/governance#Staff','governance'],['Councils','/governance#Councils','governance'],['Approvals','/governance#Approvals','governance']]},
  {g:'Reporting',i:'report',items:[['Reports','/reports','reports'],['Diocesan Submissions','/reports#Submissions','reports'],['Analytics','/reports#Analytics','reports']]},
@@ -646,11 +719,11 @@ const NAV=[
 const PORTAL_NAV=[{g:'My Parish',i:'dash',items:[['My Portal','/dashboard','portal'],['My Family','/dashboard#My Family','portal'],['Mass Schedule','/dashboard#Mass Schedule','portal'],['Giving','/dashboard#Giving','portal'],['Events','/dashboard#Events','portal'],['Sermons','/dashboard#Sermons','portal'],['Announcements','/dashboard#Announcements','portal'],['Sacraments','/dashboard#Sacraments','portal'],['Requests','/dashboard#Requests','portal'],['My Parish Website','/website','portal']]}];
 const App={
  start(cfg){const u=Auth.user();DB.load();if(!u){location.replace(Boot.loginPath());return}
-  const file=cfg.file,hash=()=>decodeURIComponent(location.hash.slice(1));const portal=u.role==='parishioner';const nav=(portal?PORTAL_NAV:NAV).map(g=>({...g,items:g.items.filter(it=>can(it[2]))})).filter(g=>g.items.length);
+  const file=cfg.file,hash=()=>decodeURIComponent(location.hash.slice(1));const portal=u.role==='parishioner';const nav=(portal?PORTAL_NAV:u.role==='station'?Station.nav(u):NAV).map(g=>({...g,items:g.items.filter(it=>can(it[2]))})).filter(g=>g.items.length);
   const activeFor=()=>{const same=nav.flatMap(g=>g.items).filter(i=>i[1].split('#')[0]===file);const h=hash().split('&')[0];return same.find(i=>i[1].includes('#')&&decodeURIComponent(i[1].split('#')[1])===h)||same.find(i=>!i[1].includes('#'))||same[0]};
   const act=activeFor();
   const grp=nav.find(g=>g.items.includes(act))||{g:cfg.group||''};
-  const org=u.scope==='Diocese'||u.scope==='Deanery'?u.organization:DB.load().parish.name;
+  const org=u.scope==='Diocese'||u.scope==='Deanery'?u.organization:u.role==='station'?((u.stationName||'Station')+' · '+(DB.load().parish.name||'')):DB.load().parish.name;
   const canExit=(Ctx.parishes.length&&Ctx.parishId&&['super','diocese','deanery'].includes(u.role));
   document.body.innerHTML=`<div class="app" id="app"><aside class="side" id="side" aria-label="Main navigation"><div class="brand"><span class="mark">${CROSS(26,'#6E1725')}</span><div><b>PARISH YETU</b><span>${esc(org)}</span></div></div><nav class="nav" id="nav"></nav><div class="sidefoot"><b style="color:#fff">${esc(u.roleLabel)}</b><br>${esc(u.scope)} scope</div></aside><div class="main"><header class="top"><button class="iconbtn" id="burger" aria-label="Toggle navigation">${ic('menu')}</button><div class="crumb">Parish Yetu / ${esc(grp.g)} / <b id="crumbp">${esc(cfg.crumb||cfg.title)}</b></div><div class="gsearch">${ic('search')}<input id="gs" placeholder="Search pages and people…" aria-label="Global search" autocomplete="off"><div class="gres" id="gres"></div></div>${canExit?`<button class="btn" id="exitp" style="margin-right:6px">${ic('out')}Exit church</button>`:''}<span class="pill org sp2"><i></i>${esc(org)}</span>${Site.slug()?`<button class="pill site" id="sitepill" title="${esc(Site.display())}" aria-label="My parish website: ${esc(Site.display())}">${ic('globe')}<span>Parish website</span></button>`:''}<button class="iconbtn" id="bell" aria-label="Notifications">${ic('bell')}<span class="dot" id="bdot"></span></button><button class="user" id="usr" aria-label="Account menu"><span class="av b">${esc(u.avatar)}</span><div><b>${esc(u.name.split(' ').slice(0,2).join(' '))}</b><small>${esc(u.roleLabel)}</small></div></button></header><main class="content" id="content"><div class="phead"><div><h1 id="ptitle"></h1><p id="psub"></p></div><div class="pactions" id="pact"></div></div><div id="view"></div></main><footer class="foot"><span>${CROSS(11,'#C9A227')} Parish Yetu · Catholic parish management</span><span class="sp">Signed in as ${esc(u.roleLabel)} · ${esc(u.name)}</span></footer></div><div class="scrim" id="scrim"></div></div>`;
   const app=$('#app');
@@ -671,6 +744,7 @@ const App={
   $('#usr').onclick=e=>{e.stopPropagation();const menuItems=[{label:u.name+' · '+u.roleLabel,fn:()=>{}},'-'];
    if(['super','diocese','deanery'].includes(u.role)&&Ctx.parishes.length>1)menuItems.push({label:'Switch church',fn:()=>Ctx.switcher()});
    if(Ctx.parishId&&['super','diocese','deanery'].includes(u.role))menuItems.push({label:'Exit church',fn:()=>Ctx.exitParish()});
+   menuItems.push({label:'My account / change password',fn:()=>location.href='/account'});
    menuItems.push({label:'Back to homepage',fn:()=>location.href='/home'});
    menuItems.push({label:'Sign out',danger:true,fn:()=>{Auth.logout().then(()=>{location.href=(u.role==='super'||u.impersonatedBy)?'/super-admin/login':Boot.loginPath()})}});
    UI.menu($('#usr'),menuItems)};

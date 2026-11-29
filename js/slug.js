@@ -13,7 +13,7 @@
     'diocese', 'dioceses', 'docs', 'download', 'eureka', 'fonts', 'functions', 'help', 'home', 'img', 'images',
     'index', 'join', 'js', 'login', 'logout', 'media', 'parish', 'parish-home', 'parish-register', 'parishes',
     'parishyetu', 'parish-yetu', 'privacy', 'register', 'register-parish', 'robots', 'scripts', 'settings',
-    'signin', 'signup', 'sitemap', 'static', 'super', 'super-admin', 'support', 'terms', 'test', 'tests',
+    'signin', 'signup', 'sitemap', 'station', 'stations', 'account', 'static', 'super', 'super-admin', 'support', 'terms', 'test', 'tests',
     'www', 'about', 'pricing', 'status', 'new', 'null', 'undefined',
     // application pages (each lives at /{name})
     'accounting', 'assets', 'catechesis', 'communications', 'diocese', 'documents', 'events', 'families', 'finance',

@@ -18,6 +18,8 @@ platformAudit/{id}                   append-only platform decisions (approve, su
 churchRequests/{id}                  name, town, diocese, contactName, contactEmail, notes, status   anyone creates, platform admin reads
 users/{uid}                          name, email, phone, role, status('active'|'suspended'), parishId, dioceseId, deanery,
                                       organization, title, personId, sccId, createdAt
+                                      role 'station' also: stationId, stationName, positionIds[], perms{module:[actions]},
+                                      loginPhone, mustChangePassword, passwordSetAt, createdBy   (Worker only; email = contact only)
 parishes/{parishId}                  name, short, dioceseId, diocese, archdiocese, deanery, deaneryId, town, county, country, address, phone,
                                       email, priest, patron, motto, outstations[], stats{…}, reportStatus, reportRef, reportComment,
                                       slug, previousSlugs[], websitePublished, parishType,
@@ -30,7 +32,17 @@ parishes/{parishId}/public/site      published website: published, displayName, 
                                       contact{…}, social{…}, priest{name,title,show}, massSchedule[], events[], announcements[],
                                       ministries[], outstations[], sermons[], sections{…}
                                       PUBLIC only when published == true AND churchDirectory status == 'active'
-parishes/{parishId}/{collection}/{id}   see below
+parishes/{parishId}/stations/{stationId}   OPTIONAL. id = lower-case code. name, code, location, description, phone, email,
+                                      status('active'|'inactive'|'suspended'), modules{members, families, cwa, scc, catechesis,
+                                      ministries, events, attendance, collections, expenses, budgets, communications, assets,
+                                      sacraments, reports: bool}, parishId, createdBy                 Worker only
+parishes/{parishId}/stations/{sid}/positions/{posId}  title, template, description, permissions{module:[actions]},
+                                      status('active'|'inactive'), holderUid, holderName              Worker only
+parishes/{parishId}/stationRecords/{id}  station-only records: stationId, module('cwa'|'attendance'), kind('member'|'meeting'|'register')
+parishes/{parishId}/stationReports/{id}  stationId, stationName, title, module, period, summary, figures,
+                                      status('Draft'|'Submitted'|'Returned'|'Info Requested'|'Approved'), comment, history[],
+                                      submittedBy, submittedByName, reviewedBy, reviewedAt
+parishes/{parishId}/{collection}/{id}   see below. Any record may carry stationId (created at that station; absent = HQ).
 ```
 
 ### Parish lifecycle
@@ -72,3 +84,12 @@ None are required (single-field indexes are automatic). Queries that combine `wh
 ## Account status vs membership status
 `users/{uid}.status` (`active`/`suspended`) controls access and is checked by every Security Rule.
 `parishioners/{id}.status` (`Active`, `Pending`, `Inactive`, `Transferred`, `Deceased`, `Suspended`) is the church's membership record. Suspending changes both together.
+
+## Stations
+Station functionalities map to existing collections: members->parishioners, families->families, scc->sccs,
+catechesis->catechesis, ministries->ministries, events->events, collections->transactions, expenses->expenses,
+budgets->budgets, communications->messages (never `Announcement`), assets->assets, sacraments->sacraments,
+cwa/attendance->stationRecords, reports->stationReports. A station leader reaches a record only when it has their
+`stationId`, the functionality is on for the station and the action is in their `perms`. Expenses become Approved/Paid
+only with `approve`. HQ roles keep their existing access, which also covers station-tagged records (consolidated view).
+No migration is needed: existing records have no `stationId` and stay HQ records.

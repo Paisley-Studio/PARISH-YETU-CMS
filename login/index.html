@@ -143,7 +143,7 @@ body{background:var(--ivory)}
    <div class="divider">OR</div>
 
    <form id="f" novalidate>
-    <div class="fl"><label for="em">Email</label><input class="inp" id="em" type="email" autocomplete="username" placeholder="you@example.com"></div>
+    <div class="fl"><label for="em">Email or phone number</label><input class="inp" id="em" type="text" inputmode="email" autocomplete="username" placeholder="you@example.com or 0712345678"></div>
     <div class="fl"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="Your password"></div>
     <div class="row"><label class="chk"><input type="checkbox" id="rm" checked> Remember me</label><a href="#" id="fg" style="color:var(--bur);font-weight:700">Forgot password?</a></div>
     <button class="btn p big" type="submit" id="go">Sign in</button>
@@ -196,7 +196,7 @@ body{background:var(--ivory)}
     const em = $('#em').value;
     const pw = $('#pw').value;
     const rm = $('#rm').checked;
-    if (!em.trim() || !pw) { show('Enter your email and password.'); return; }
+    if (!em.trim() || !pw) { show('Enter your email or phone number, and your password.'); return; }
     const b = $('#go'); b.disabled = true; b.textContent = 'Signing in…';
     try {
       const s = await Auth.login(em, pw, rm);
@@ -233,12 +233,12 @@ body{background:var(--ivory)}
     e.preventDefault();
     UI.formModal({
       title: 'Reset password', size: 'sm',
-      fields: [{ k: 'email', label: 'Email address', type: 'email', req: true, def: $('#em').value }],
+      fields: [{ k: 'email', label: 'Email address or phone number', type: 'text', req: true, def: $('#em').value }],
       submit: 'Send reset link',
       onSave: v => {
         Auth.reset(v.email)
           .then(() => UI.toast('If that email has an account, a reset link is on its way.'))
-          .catch(x => UI.toast(authMsg(x), 'err'));
+          .catch(x => x.code === 'parishos/phone-reset' ? UI.modal({ title: 'Reset a phone-number account', size: 'sm', body: '<p>' + esc(x.message) + '</p>', buttons: [{ label: 'OK', cls: 'p' }] }) : UI.toast(authMsg(x), 'err'));
       }
     });
   };

@@ -56,6 +56,7 @@ parishes; each parish has its own administration environment, records, members, 
 | `diocese` | One diocese | Overview of its parishes, reviews parish reports. Read-only otherwise. Provisioned with `scripts/admin.js assign`. |
 | `deanery` | One deanery | Same as diocese, limited to its deanery. |
 | `priest`, `admin`, `secretary`, `finance`, `scc` | One church | Module access as listed in Settings → Permissions. `priest` and `admin` manage users, suspension and settings of their church. |
+| `station` | One station of one church | Station leaders, created only by the priest/administrator (Station Management). Sign in with a phone number. See *Stations* below. |
 | `parishioner` | Self | Created by self-registration. Can only reach the member portal and their own records. |
 
 Roles live in `users/{uid}` and can only be changed by the platform administrator, the parish priest/administrator
@@ -112,6 +113,42 @@ Roles live in `users/{uid}` and can only be changed by the platform administrato
 12. **Deploy**: `firebase deploy --only hosting,firestore,storage`. Hosting serves the folder as it is; `scripts/`, `docs/`, rules and this
     README are excluded by `firebase.json`.
 
+## Stations (optional)
+
+A parish works exactly as before without stations. The parish itself is the **HQ**; the priest or parish administrator may
+add stations (other worship locations) under **Station Management** (`/stations`):
+
+1. **Create station** (2-step wizard): name, code (unique in the parish, becomes the station id), location, contacts, status,
+   then the *functionalities* it needs. Functionalities can be switched on/off later; switching off only hides records.
+2. **Positions & Permissions**: positions (templates such as CWA Moderator or Station Treasurer, or custom) with an explicit
+   permission matrix (view / create / edit / delete / approve / export / manage per functionality). A title grants nothing.
+3. **Station Leadership**: create a leader's account (name, phone, optional contact email, station, positions, initial
+   password = phone number, generated, or custom). Credentials are shown **once**; the leader must change the password at
+   first sign-in. Edit positions / station, reassign, reset password (new temporary password), suspend / reactivate.
+4. **Station Reports**: leaders submit reports; the priest/administrator approve, return for correction or request
+   information (comments and history are kept).
+
+Leaders sign in at `/login` (or `/admin`) with their phone number (`0712345678`, `+254712345678` ...) and land on `/station`,
+which shows only functionalities that are **enabled for the station and granted to their positions**. `/account` changes
+the password.
+
+**How it is enforced.** Station records live in the parish's existing collections tagged with `stationId` (HQ records have
+none), so the HQ sees consolidated data in its normal modules and nobody is duplicated. `firestore.rules` (`sCan`) checks on
+every request: role `station`, own parish active, initial password changed, own station active, the functionality enabled
+on the station, the action in the leader's `perms`, and the record's `stationId`. Stations, positions and leader profiles
+are written **only** by the Worker (`POST /api/stations`), which takes the parish from the caller's live profile.
+Permission changes, suspensions and disabled functionalities take effect immediately (no reliance on custom claims).
+
+**Phone sign-in.** Firebase password sign-in needs an email identifier, so a phone-only account uses the internal
+identifier `254712345678@phone.parishyetu.invalid` (reserved `.invalid` domain: never a mailbox, cannot collide with a real
+email, never receives mail). It is derived from the number and never shown as the person's email. Passwords are never
+stored in Firestore or logs. A leader's real email (optional) is contact information only; email sign-in is not offered
+for phone accounts (it would need a public phone/email lookup).
+
+**Forgotten passwords.** Phone accounts are reset by the priest/administrator (*Reset password*: new temporary password,
+all sessions signed out, change forced at next sign-in). The sign-in page explains this when a phone number is entered.
+SMS one-time codes (Firebase Phone Authentication) are **not** implemented or configured.
+
 ## Cloudflare Worker (`r2-worker/`)
 
 One Worker is the platform backend: `POST /api/register-parish` (provisioning), the existing R2 document endpoints, parish
@@ -131,6 +168,10 @@ npx wrangler secret put R2_ACCESS_KEY_ID          # already used by the document
 npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler deploy
 ```
+Stations also need the Firebase **web API key** (public, from `js/firebase-config.js`) as the Worker variable
+`FIREBASE_WEB_API_KEY` (`wrangler.toml [vars]` or `wrangler secret put`). It is used only to check a user's current password
+in `POST /api/account/change-password`. Deploy the Worker **and** `firestore.rules` + hosting
+(`npx firebase-tools deploy --only firestore:rules,hosting`). No new Firebase sign-in provider is needed (Email/Password).
 Use a **dedicated** service account with only the *Cloud Datastore User* and *Firebase Authentication Admin* roles.
 `ALLOWED_ORIGIN` in `wrangler.toml` lists the origins allowed to call the Worker. The R2 bucket's CORS policy must allow
 `PUT` from the same origins for uploads.

@@ -148,9 +148,32 @@ async function loadDiocese(env, h) {
 const resultOf = r => ({ state: 'active', parishId: r.parishId, slug: r.slug, verificationStatus: 'pending', parishName: r.parishName || '', dioceseProposal: !!r.dioceseProposalId, path: '/' + r.slug });
 
 /* Reserve fingerprint + slug + registration in one atomic commit (preconditions = no races). */
+const TAKEN = 'This parish (same name and town) is already registered on PARISH YETU. The email you used is fine: the check is on the parish itself. If the parish is yours, ask its administrator to add you, or contact PARISH YETU support.';
+const STALE_MS = 15 * 60 * 1000;
+
+/* A parishKeys entry held by another account blocks the parish only while that registration is real:
+   the parish exists, it finished, or it is still in progress (recent). An abandoned or failed attempt
+   (another email, never finished) is released so the parish can be registered again. */
+async function abandonedHold(env, key) {
+  if (key.parishId && await getDoc(env, 'parishes/' + key.parishId)) return false;
+  const r = key.uid ? await getDoc(env, 'registrations/' + key.uid) : null;
+  if (!r || r.parishId !== key.parishId) return true;
+  if (r.state === 'active') return false;
+  if (r.state === 'failed') return true;
+  const t = Date.parse(r.updatedAt || r.createdAt || '');
+  return !t || Date.now() - t > STALE_MS;
+}
+
 async function reserve(env, uid, tokenEmail, v, fp, prior) {
-  const key = await getDoc(env, 'parishKeys/' + fp);
-  if (key && key.uid !== uid) throw new ApiError(409, 'already-exists', 'This parish is already registered or being registered by another account. Contact PARISH YETU support if this is unexpected.');
+  let key = await getDoc(env, 'parishKeys/' + fp);
+  let takeover = null;
+  if (key && key.uid !== uid) {
+    if (!(await abandonedHold(env, key))) throw new ApiError(409, 'already-exists', TAKEN, 'name');
+    takeover = key; // replaced below with an updateTime precondition, so a concurrent change wins safely
+  }
+  // Release this account's earlier reservation only if it still holds it (it may have been released).
+  const pk = prior && prior.fingerprint && prior.fingerprint !== fp ? await getDoc(env, 'parishKeys/' + prior.fingerprint) : null;
+  const priorKeyMine = !!(pk && pk.uid === uid);
   const base = S.parishSlug(v.parish.name, v.parish.town) || 'parish-' + rnd(6);
   const tries = [S.isReserved(base) ? 'parish-' + base : base];
   for (let i = 0; i < 6; i++) tries.push(S.withSuffix(base, rnd(4)));
@@ -159,8 +182,13 @@ async function reserve(env, uid, tokenEmail, v, fp, prior) {
     if (await getDoc(env, 'parishes/' + slug)) continue; // older parishes may lack a slugs/ entry
     const writes = [];
     if (!key) writes.push(setW('parishKeys/' + fp, { uid, parishId: slug }, { mustNotExist: true, stamps: ['createdAt'] }));
-    writes.push(setW('slugs/' + slug, { parishId: slug, status: 'reserved' }, { mustNotExist: true, stamps: ['createdAt'] }));
-    if (prior && prior.fingerprint && prior.fingerprint !== fp) {
+    else if (takeover) {
+      writes.push(setW('parishKeys/' + fp, { uid, parishId: slug }, { updateTime: takeover._updateTime, stamps: ['createdAt'] }));
+      if (takeover.parishId && takeover.parishId !== slug) writes.push(deleteW('slugs/' + takeover.parishId));
+    }
+    const reuse = takeover && takeover.parishId === slug; // the abandoned attempt's own reserved address
+    writes.push(setW('slugs/' + slug, { parishId: slug, status: 'reserved' }, { mustNotExist: !reuse, stamps: ['createdAt'] }));
+    if (prior && prior.fingerprint && prior.fingerprint !== fp && priorKeyMine) {
       writes.push(deleteW('parishKeys/' + prior.fingerprint));
       if (prior.slug) writes.push(deleteW('slugs/' + prior.slug));
     }
@@ -169,7 +197,7 @@ async function reserve(env, uid, tokenEmail, v, fp, prior) {
     const res = await commit(env, writes);
     if (res.ok) return reg;
     const k2 = await getDoc(env, 'parishKeys/' + fp);
-    if (k2 && k2.uid !== uid) throw new ApiError(409, 'already-exists', 'This parish was just registered by another account. Contact PARISH YETU support if this is unexpected.');
+    if (k2 && k2.uid !== uid) throw new ApiError(409, 'already-exists', TAKEN, 'name');
     // otherwise the slug was taken in the meantime: try the next candidate
   }
   throw new ApiError(503, 'aborted', 'Could not reserve a unique web address. Please try again.');
@@ -199,11 +227,15 @@ export async function registerParish(env, user, body) {
   const dio = await loadDiocese(env, v.hierarchy);
 
   let reg;
-  if (prior && prior.fingerprint === fp && prior.parishId && prior.slug) {
+  // Resume only while this account still holds the parish key (an abandoned hold may have been released).
+  const held = prior && prior.fingerprint === fp && prior.parishId && prior.slug
+    ? await getDoc(env, 'parishKeys/' + fp) : null;
+  if (held && held.uid === uid && held.parishId === prior.parishId) {
     reg = { ...prior, state: 'provisioning' };
     await commit(env, [setW('registrations/' + uid, { state: 'provisioning', attempts: (prior.attempts || 0) + 1, error: '' }, { merge: true, stamps: ['updatedAt'] })]);
   } else {
-    if (prior && prior.parishId && await getDoc(env, 'parishes/' + prior.parishId)) {
+    const mine = prior && prior.parishId ? await getDoc(env, 'parishes/' + prior.parishId) : null;
+    if (mine && mine.createdBy === uid) {
       throw new ApiError(409, 'failed-precondition', 'Your parish has already been created as "' + (prior.parishName || prior.parishId) + '". Sign in to manage it.');
     }
     reg = await reserve(env, uid, tokenEmail, v, fp, prior);

@@ -27,7 +27,31 @@ service cloud.firestore {
     
     // A suspended or rejected parish loses access for all of its staff and members at once.
     function parishLive(pid) { return get(/databases/$(database)/documents/parishes/$(pid)).data.get('status', 'active') == 'active'; }
-    function inParish(pid) { return active() && myParish() == pid && parishLive(pid); }
+    // Station leaders (role 'station') are NOT general parish insiders: they only reach their own
+    // station's records through the station helpers below.
+    function inParish(pid) { return active() && myParish() == pid && myRole() != 'station' && parishLive(pid); }
+
+    // ---------- optional stations ----------
+    // A station leader's profile carries stationId and perms {module: [actions]}, written only by the
+    // Worker. Everything is read live on every request, so a suspension, a permission change or a
+    // disabled module takes effect immediately (custom claims are never trusted for this).
+    function myStation() { return signedIn() ? myProfile().get('stationId', '') : ''; }
+    function stationDoc(pid) { return get(/databases/$(database)/documents/parishes/$(pid)/stations/$(myStation())).data; }
+    function stationLeaderOf(pid) { return active() && myRole() == 'station' && myParish() == pid && parishLive(pid); }
+    // Operational access also needs the initial password changed and the station itself active.
+    function stationUser(pid) {
+      return stationLeaderOf(pid) && myProfile().get('mustChangePassword', false) == false
+        && stationDoc(pid).get('status', '') == 'active';
+    }
+    function sCan(pid, mod, act) {
+      return stationUser(pid) && stationDoc(pid).get('modules', {}).get(mod, false) == true
+        && myProfile().get('perms', {}).get(mod, []).hasAny([act]);
+    }
+    function sRead(pid, mod)   { return sCan(pid, mod, 'view') && resource.data.stationId == myStation(); }
+    function sCreate(pid, mod) { return sCan(pid, mod, 'create') && request.resource.data.stationId == myStation(); }
+    function sEdit(pid, mod)   { return sCan(pid, mod, 'edit') && resource.data.stationId == myStation() && request.resource.data.stationId == myStation(); }
+    function sDelete(pid, mod) { return sCan(pid, mod, 'delete') && resource.data.stationId == myStation(); }
+    function untouched(keys) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
     function staffOf(pid, roles) { return inParish(pid) && myRole() in roles; }
     function isMember(pid) { return active() && myRole() == 'parishioner' && myParish() == pid && parishLive(pid); }
     function directoryLive(pid) {
@@ -69,7 +93,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/churchDirectory/$(request.resource.data.parishId)).data.status == 'active'
         && get(/databases/$(database)/documents/churchDirectory/$(request.resource.data.parishId)).data.dioceseId == request.resource.data.dioceseId);
       allow update: if isSuper()
-        || (active() && request.auth.uid == uid && changed(['name', 'phone', 'updatedAt']))
+        || (active() && request.auth.uid == uid && changed(['name', 'phone', 'updatedAt']) && resource.data.get('role', '') != 'station')
         || (staffOf(resource.data.get('parishId', 'none'), ['priest', 'admin']) && request.auth.uid != uid
             && changed(['status', 'role', 'title', 'sccId', 'updatedAt'])
             && resource.data.role in ['priest', 'admin', 'secretary', 'finance', 'scc', 'parishioner']
@@ -143,7 +167,7 @@ service cloud.firestore {
       allow read: if isSuper()
         || (active() && myRole() == 'diocese' && resource.data.dioceseId == myDiocese())
         || (active() && myRole() == 'deanery' && resource.data.dioceseId == myDiocese() && resource.data.deanery == myOrg())
-        || inParish(pid) || isMember(pid);
+        || inParish(pid) || isMember(pid) || stationLeaderOf(pid);
       allow create, delete: if isSuper();
       allow update: if isSuper()
         || (staffOf(pid, ['priest', 'admin'])
@@ -176,15 +200,57 @@ service cloud.firestore {
       }
 
       match /config/{docId} {
-        allow read: if isSuper() || inParish(pid) || dioceseScope(pid) || isMember(pid);
+        allow read: if isSuper() || inParish(pid) || dioceseScope(pid) || isMember(pid) || stationLeaderOf(pid);
         allow write: if isSuper() || staffOf(pid, ['priest', 'admin']);
       }
 
+      // ---------- optional stations (written only by the Worker: POST /api/stations) ----------
+      match /stations/{sid} {
+        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance'])
+          || (stationLeaderOf(pid) && sid == myStation());
+        allow write: if false;
+        match /positions/{posId} {
+          allow read: if isSuper() || staffOf(pid, ['priest', 'admin'])
+            || (stationLeaderOf(pid) && sid == myStation() && resource.data.holderUid == request.auth.uid);
+          allow write: if false;
+        }
+      }
+      // Station-only modules without an HQ equivalent (CWA rosters and meetings, attendance registers).
+      match /stationRecords/{id} {
+        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])
+          || (sCan(pid, resource.data.module, 'view') && resource.data.stationId == myStation());
+        allow create: if sameId(id) && request.resource.data.module in ['cwa', 'attendance'] && (
+             isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || sCreate(pid, request.resource.data.module));
+        allow update: if request.resource.data.module == resource.data.module && (
+             isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || sEdit(pid, resource.data.module));
+        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin']) || sDelete(pid, resource.data.module);
+      }
+      // Station reports: leaders draft and submit; the priest / administrator review.
+      match /stationReports/{id} {
+        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])
+          || (sCan(pid, 'reports', 'view') && resource.data.stationId == myStation());
+        allow create: if sameId(id) && sCreate(pid, 'reports')
+          && request.resource.data.status in ['Draft', 'Submitted']
+          && request.resource.data.submittedBy == request.auth.uid;
+        allow update: if isSuper()
+          || (sEdit(pid, 'reports') && resource.data.status in ['Draft', 'Returned', 'Info Requested']
+              && request.resource.data.status in ['Draft', 'Submitted']
+              && changed(['title', 'period', 'module', 'summary', 'figures', 'status', 'history', 'submittedAt', 'submittedBy', 'submittedByName', 'updatedAt']))
+          || (staffOf(pid, ['priest', 'admin']) && changed(['status', 'comment', 'history', 'reviewedBy', 'reviewedAt', 'updatedAt'])
+              && request.resource.data.status in ['Approved', 'Returned', 'Info Requested', 'Submitted']);
+        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin'])
+          || (sCan(pid, 'reports', 'edit') && resource.data.stationId == myStation() && resource.data.status == 'Draft');
+      }
+
       match /ministries/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || isMember(pid);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
-        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || isMember(pid))
+          || sRead(pid, 'ministries');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])))
+          || (sameId(id) && sCreate(pid, 'ministries'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']))
+          || (sEdit(pid, 'ministries'));
+        allow delete: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']))
+          || sDelete(pid, 'ministries');
       }
       match /volunteers/{id} {
         allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
@@ -223,16 +289,24 @@ service cloud.firestore {
         allow delete: if isSuper() || staffOf(pid, ['priest']);
       }
       match /events/{id} {
-        allow read: if isSuper() || inParish(pid) || isMember(pid);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']);
-        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']);
+        allow read: if (isSuper() || inParish(pid) || isMember(pid))
+          || sRead(pid, 'events');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc'])))
+          || (sameId(id) && sCreate(pid, 'events'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']))
+          || (sEdit(pid, 'events'));
+        allow delete: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']))
+          || sDelete(pid, 'events');
       }
       match /catechesis/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance']);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
-        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance']))
+          || sRead(pid, 'catechesis');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])))
+          || (sameId(id) && sCreate(pid, 'catechesis'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']))
+          || (sEdit(pid, 'catechesis'));
+        allow delete: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']))
+          || sDelete(pid, 'catechesis');
       }
 
       match /funds/{id} {
@@ -242,15 +316,21 @@ service cloud.firestore {
         allow delete: if isSuper() || staffOf(pid, ['priest', 'finance']);
       }
       match /budgets/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'finance']);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'finance']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'finance']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'finance']))
+          || sRead(pid, 'budgets');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'finance'])))
+          || (sameId(id) && sCreate(pid, 'budgets'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'finance']))
+          || (sEdit(pid, 'budgets'));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'finance']);
       }
       match /expenses/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']))
+          || sRead(pid, 'expenses');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'finance'])))
+          || (sameId(id) && sCreate(pid, 'expenses') && (!(request.resource.data.get('status', '') in ['Approved', 'Paid']) || sCan(pid, 'expenses', 'approve')));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']))
+          || (sEdit(pid, 'expenses') && (!(request.resource.data.get('status', '') in ['Approved', 'Paid']) || sCan(pid, 'expenses', 'approve')));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
       }
       match /banks/{id} {
@@ -290,10 +370,14 @@ service cloud.firestore {
         allow delete: if isSuper() || staffOf(pid, ['finance']);
       }
       match /assets/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
-        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']))
+          || sRead(pid, 'assets');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'finance'])))
+          || (sameId(id) && sCreate(pid, 'assets'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']))
+          || (sEdit(pid, 'assets'));
+        allow delete: if (isSuper() || staffOf(pid, ['priest', 'admin', 'finance']))
+          || sDelete(pid, 'assets');
       }
       match /projects/{id} {
         allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'finance']);
@@ -363,15 +447,21 @@ service cloud.firestore {
         allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance']);
       }
       match /transactions/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'finance']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']))
+          || sRead(pid, 'collections');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc'])))
+          || (sameId(id) && sCreate(pid, 'collections'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'finance']))
+          || (sEdit(pid, 'collections'));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'finance']);
       }
       match /sccs/{id} {
-        allow read: if isSuper() || inParish(pid) || isMember(pid);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || (staffOf(pid, ['scc']) && id == myScc());
+        allow read: if (isSuper() || inParish(pid) || isMember(pid))
+          || sRead(pid, 'scc');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])))
+          || (sameId(id) && sCreate(pid, 'scc'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || (staffOf(pid, ['scc']) && id == myScc()))
+          || (sEdit(pid, 'scc'));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'admin']);
       }
       match /sccReports/{id} {
@@ -382,26 +472,30 @@ service cloud.firestore {
       }
 
       match /families/{id} {
-        allow read: if isSuper()
+        allow read: if (isSuper()
           || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (staffOf(pid, ['scc']) && resource.data.sccId == myScc())
-          || (isMember(pid) && id == ownFamily(pid));
-        allow create: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])) && sameId(id)
+          || (isMember(pid) && id == ownFamily(pid)))
+          || sRead(pid, 'families');
+        allow create: if ((isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])) && sameId(id)
           || (isMember(pid)
               && ownFamily(pid) == ''
-              && request.resource.data.headUid == request.auth.uid);
-        allow update: if isSuper()
+              && request.resource.data.headUid == request.auth.uid))
+          || (sameId(id) && sCreate(pid, 'families'));
+        allow update: if (isSuper()
           || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (staffOf(pid, ['scc']) && resource.data.sccId == myScc())
-          || (isMember(pid) && resource.data.headUid == request.auth.uid);
+          || (isMember(pid) && resource.data.headUid == request.auth.uid))
+          || (sEdit(pid, 'families'));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'admin']);
       }
 
       match /parishioners/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (staffOf(pid, ['scc']) && resource.data.sccId == myScc())
-          || (isMember(pid) && (id == request.auth.uid || (ownFamily(pid) != '' && resource.data.familyId == ownFamily(pid))));
-        allow create: if sameId(id) && (
+          || (isMember(pid) && (id == request.auth.uid || (ownFamily(pid) != '' && resource.data.familyId == ownFamily(pid)))))
+          || sRead(pid, 'members');
+        allow create: if (sameId(id) && (
              isSuper()
           || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (staffOf(pid, ['scc']) && request.resource.data.sccId == myScc())
@@ -411,22 +505,27 @@ service cloud.firestore {
               && request.resource.data.keys().hasOnly(['id','accountUid','memberNo','status','name','email','phone','gender','dob','familyId','sccId','outstation','role','ministries','occupation','lastActivity','registeredOn','source','history','_c','createdAt'])
               && newProfile().parishId == pid && newProfile().status == 'active' && newProfile().role == 'parishioner')
           || (isMember(pid) && ownFamily(pid) != '' && request.resource.data.familyId == ownFamily(pid))
-        );
-        allow update: if isSuper()
+        ))
+          || (sameId(id) && sCreate(pid, 'members') && request.resource.data.get('accountUid', '') == '');
+        allow update: if (isSuper()
           || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (staffOf(pid, ['scc']) && resource.data.sccId == myScc())
           || (isMember(pid) && id == request.auth.uid
               && changed(['phone', 'email', 'occupation', 'gender', 'dob', 'lastActivity', 'familyId', 'updatedAt']))
           || (isMember(pid) && ownFamily(pid) != ''
               && (resource.data.familyId == ownFamily(pid) || request.resource.data.familyId == ownFamily(pid))
-              && changed(['familyId', 'role', 'updatedAt']));
+              && changed(['familyId', 'role', 'updatedAt'])))
+          || (sEdit(pid, 'members') && untouched(['accountUid']));
         allow delete: if isSuper() || (staffOf(pid, ['priest', 'admin']) && resource.data.get('accountUid', '') == '');
       }
 
       match /sacraments/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || (isMember(pid) && resource.data.personId == request.auth.uid);
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || (isMember(pid) && resource.data.personId == request.auth.uid))
+          || sRead(pid, 'sacraments');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])))
+          || (sameId(id) && sCreate(pid, 'sacraments'));
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']))
+          || (sEdit(pid, 'sacraments'));
         allow delete: if isSuper() || staffOf(pid, ['priest', 'admin']);
       }
 
@@ -445,10 +544,14 @@ service cloud.firestore {
       }
 
       match /messages/{id} {
-        allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc', 'finance']) || (isMember(pid) && resource.data.channel == 'Announcement');
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']));
-        allow update: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']);
-        allow delete: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']);
+        allow read: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc', 'finance']) || (isMember(pid) && resource.data.channel == 'Announcement'))
+          || sRead(pid, 'communications');
+        allow create: if (sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc'])))
+          || (sameId(id) && sCreate(pid, 'communications') && request.resource.data.get('channel', '') != 'Announcement');
+        allow update: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']))
+          || (sEdit(pid, 'communications') && request.resource.data.get('channel', '') != 'Announcement');
+        allow delete: if (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'scc']))
+          || sDelete(pid, 'communications');
       }
 
       match /giving/{id} {
@@ -476,13 +579,14 @@ service cloud.firestore {
 
       match /notifications/{id} {
         allow read: if isSuper() || staffOf(pid, ['priest']) || (staffOf(pid, ['admin']) && (resource.data.audience == 'all' || resource.data.audience == 'admins')) || (staffOf(pid, ['secretary', 'finance', 'scc']) && resource.data.audience == 'all');
-        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']) || (isMember(pid) && request.resource.data.type == 'member-request' && request.resource.data.fromUid == request.auth.uid && request.resource.data.audience in ['admins', 'priest']) || (signedIn() && id == 'newmember_' + request.auth.uid && request.resource.data.type == 'new-member' && request.resource.data.memberUid == request.auth.uid && request.resource.data.audience == 'admins' && newProfile().parishId == pid && newProfile().status == 'active'));
+        allow create: if sameId(id) && (isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']) || (isMember(pid) && request.resource.data.type == 'member-request' && request.resource.data.fromUid == request.auth.uid && request.resource.data.audience in ['admins', 'priest']) || (signedIn() && id == 'newmember_' + request.auth.uid && request.resource.data.type == 'new-member' && request.resource.data.memberUid == request.auth.uid && request.resource.data.audience == 'admins' && newProfile().parishId == pid && newProfile().status == 'active')
+          || (stationUser(pid) && request.resource.data.type == 'station-report' && request.resource.data.fromUid == request.auth.uid && request.resource.data.audience == 'admins'));
         allow update: if isSuper() || (staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']) && changed(['read', 'updatedAt']));
         allow delete: if isSuper();
       }
       match /auditLogs/{id} {
         allow read: if isSuper() || staffOf(pid, ['admin']);
-        allow create: if sameId(id) && (isSuper() || inParish(pid) || dioceseScope(pid));
+        allow create: if sameId(id) && (isSuper() || inParish(pid) || dioceseScope(pid) || stationUser(pid));
         allow update: if false;
         allow delete: if false;
       }

@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Station Management · Parish Yetu</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+<style>
+:root{
+  --bur:#6E1725;--bur2:#5A111D;--bur3:#8A2434;--gold:#C9A227;--gold2:#A98A1B;--ivory:#F7F3E8;--obs:#111315;--navy:#182A3A;--white:#fff;--line:#E8E5DD;--grey:#8B8A84;--ink:#23262A;--green:#1E6B4F;--red:#B3261E;
+  --bur-t:#F3E6E8;--gold-t:#F6EFD3;--green-t:#E1EFE9;--navy-t:#E3E9EE;--red-t:#F8E3E1;--grey-t:#EFEDE6;
+  --r:10px;--sh:0 1px 2px rgba(17,19,21,.05),0 4px 14px rgba(17,19,21,.04);--sh2:0 12px 40px rgba(17,19,21,.18);
+  --sw:268px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:'Quicksand',system-ui,sans-serif;font-weight:500;color:var(--ink);background:var(--ivory);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+h1,h2,h3,h4{font-weight:700;line-height:1.2;color:var(--obs)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:4px}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#d6d2c6;border-radius:8px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* shell */
+.app{display:grid;grid-template-columns:var(--sw) 1fr;min-height:100vh;transition:grid-template-columns .25s}
+.app.collapsed{--sw:78px}
+.side{background:var(--bur);color:#F3E9E6;position:sticky;top:0;height:100vh;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;z-index:40}
+.brand{display:flex;gap:12px;align-items:center;padding:20px 18px 18px;border-bottom:1px solid rgba(255,255,255,.12)}
+.brand .mark{width:42px;height:42px;background:var(--gold);border-radius:10px;display:grid;place-items:center;flex:none}
+.brand b{display:block;font-size:17px;font-weight:800;letter-spacing:.04em;color:#fff}
+.brand span{display:block;font-size:12px;color:#E8CFC9;font-weight:600;white-space:nowrap}
+.nav{padding:10px 10px 24px;flex:1}
+.ng{margin-top:4px}
+.ng>button{width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;color:#E8CFC9;font-weight:700;font-size:13px;padding:10px 10px;border-radius:8px;cursor:pointer;text-align:left;letter-spacing:.02em}
+.ng>button:hover{background:rgba(255,255,255,.07);color:#fff}
+.ng>button .chev{margin-left:auto;transition:transform .2s;width:14px;height:14px}
+.ng.open>button .chev{transform:rotate(90deg)}
+.ng.has-active>button{color:#fff}
+.ng .items{display:none;margin:2px 0 6px 21px;border-left:1px solid rgba(255,255,255,.16);padding-left:8px}
+.ng.open .items{display:block}
+.ng a{display:block;padding:7px 12px;border-radius:7px;color:#E5D3CF;font-weight:600;font-size:13.5px;position:relative}
+.ng a:hover{background:rgba(255,255,255,.08);color:#fff}
+.ng a.active{background:var(--ivory);color:var(--bur);font-weight:700}
+.ng a.active::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;background:var(--gold);border-radius:3px}
+.app.collapsed .brand div,.app.collapsed .ng>button span,.app.collapsed .ng>button .chev,.app.collapsed .ng .items{display:none!important}
+.app.collapsed .ng>button{justify-content:center}
+.sidefoot{padding:14px 16px;border-top:1px solid rgba(255,255,255,.12);font-size:12px;color:#E0C9C4}
+.app.collapsed .sidefoot{display:none}
+.main{min-width:0;display:flex;flex-direction:column;min-height:100vh}
+.top{height:64px;background:var(--white);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 24px;position:sticky;top:0;z-index:30}
+.iconbtn{width:38px;height:38px;border-radius:9px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;position:relative;color:var(--navy)}
+.iconbtn:hover{border-color:var(--gold);background:var(--gold-t)}
+.iconbtn .dot{position:absolute;top:7px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--bur);border:2px solid #fff}
+.crumb{font-size:13px;color:var(--grey);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumb b{color:var(--obs);font-weight:700}
+.gsearch{margin-left:auto;position:relative;width:min(300px,30vw)}
+.gsearch input{width:100%;height:38px;border:1px solid var(--line);border-radius:9px;padding:0 12px 0 36px;background:var(--ivory)}
+.gsearch svg{position:absolute;left:11px;top:10px;color:var(--grey)}
+.gres{position:absolute;top:44px;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh2);display:none;max-height:300px;overflow:auto;z-index:60}
+.gres a{display:block;padding:9px 14px;font-weight:600}.gres a:hover{background:var(--gold-t)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:99px;white-space:nowrap}
+.pill.org{background:var(--gold-t);color:#6b5610;border:1px solid #E5D48E}
+.pill.org i{width:7px;height:7px;border-radius:50%;background:var(--gold);display:inline-block}
+.pill.local{background:var(--navy-t);color:var(--navy)}
+.user{display:flex;align-items:center;gap:10px;cursor:pointer;border:0;background:none;padding:2px 4px 2px 2px;border-radius:99px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.av.sm{width:30px;height:30px;font-size:11px}.av.lg{width:64px;height:64px;font-size:22px}
+.av.b{background:var(--bur)}.av.g{background:var(--green)}.av.y{background:var(--gold);color:var(--obs)}
+.user small{display:block;font-size:11.5px;color:var(--grey);font-weight:600;line-height:1.1}
+.user b{display:block;font-size:13px;line-height:1.2}
+.content{padding:28px 28px 40px;flex:1;max-width:1560px;width:100%;margin:0 auto;animation:pgin .35s ease both}
+@keyframes pgin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.phead{display:flex;gap:20px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
+.phead h1{font-size:28px;font-weight:800;letter-spacing:-.01em}
+.phead p{color:#5d6065;margin-top:4px;max-width:720px;font-weight:500}
+.pactions{display:flex;gap:10px;flex-wrap:wrap}
+.foot{border-top:1px solid var(--line);background:#fff;padding:12px 28px;font-size:12px;color:var(--grey);display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-weight:600}
+.foot .sp{margin-left:auto}
+.scrim{position:fixed;inset:0;background:rgba(17,19,21,.5);z-index:80;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:#fff;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+.btn:hover{border-color:var(--bur);color:var(--bur)}
+.btn.p{background:var(--bur);border-color:var(--bur);color:#fff}.btn.p:hover{background:var(--bur2);color:#fff}
+.btn.g{background:var(--gold);border-color:var(--gold);color:var(--obs)}.btn.g:hover{background:var(--gold2);color:#fff}
+.btn.n{background:var(--navy);border-color:var(--navy);color:#fff}.btn.n:hover{background:var(--obs);color:#fff}
+.btn.d{background:#fff;border-color:#E6B8B4;color:var(--red)}.btn.d:hover{background:var(--red);color:#fff;border-color:var(--red)}
+.btn.sm{height:30px;padding:0 11px;font-size:12.5px;border-radius:7px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+
+/* cards */
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.card>.ch{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:16px 20px 0}
+.card>.ch h3{font-size:15.5px}
+.card>.ch small{color:var(--grey);font-weight:600;display:block;margin-top:2px}
+.card>.cb{padding:16px 20px 20px}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g6{grid-template-columns:repeat(6,1fr)}
+.g21{grid-template-columns:2fr 1fr}.g12{grid-template-columns:1fr 2fr}
+.mt{margin-top:18px}
+.kpi{border-radius:var(--r);padding:18px 18px 16px;border:1px solid var(--line);background:#fff;position:relative;overflow:hidden;box-shadow:var(--sh);min-height:122px;display:flex;flex-direction:column}
+.kpi .l{font-size:12.5px;font-weight:700;color:var(--grey);display:flex;align-items:center;gap:8px}
+.kpi .v{white-space:nowrap;font-size:clamp(22px,2.1vw,30px);font-weight:800;color:var(--obs);margin-top:8px;letter-spacing:-.02em;line-height:1.1}
+.kpi .s{margin-top:auto;padding-top:10px;font-size:12px;font-weight:700;color:var(--green)}
+.kpi .s.dn{color:var(--red)}.kpi .s.mu{color:var(--grey)}
+.kpi.k-bur{background:var(--bur);border-color:var(--bur)}.kpi.k-bur .l,.kpi.k-bur .s{color:#EBCFC9}.kpi.k-bur .v{color:#fff}
+.kpi.k-navy{background:var(--navy);border-color:var(--navy)}.kpi.k-navy .l,.kpi.k-navy .s{color:#B8C7D4}.kpi.k-navy .v{color:#fff}
+.kpi.k-gold{background:var(--gold-t);border-color:#E5D48E}.kpi.k-gold .s{color:#6b5610}
+.kpi.k-bar::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--gold)}
+.kpi.k-green::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--green)}
+.kpi.k-line{border:2px solid var(--bur)}
+.kpi svg.i{opacity:.9}
+.kpi .spark{position:absolute;right:14px;bottom:14px;width:64px;height:26px;opacity:.9}.kpi:has(.spark) .s{padding-right:76px}
+.kpi.k-bur .spark path{stroke:var(--gold)}.kpi.k-navy .spark path{stroke:var(--gold)}
+.spark path{fill:none;stroke:var(--bur);stroke-width:2}
+
+/* badges */
+.bd{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap;background:var(--grey-t);color:#555}
+.bd::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.bd.g{background:var(--green-t);color:var(--green)}.bd.y{background:var(--gold-t);color:#7a6210}.bd.r{background:var(--red-t);color:var(--red)}.bd.b{background:var(--navy-t);color:var(--navy)}.bd.p{background:var(--bur-t);color:var(--bur)}
+
+/* tables */
+.tw{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse}
+table.t th{text-align:left;font-size:12px;font-weight:700;color:var(--grey);padding:11px 14px;border-bottom:1px solid var(--line);background:#FBF9F3;white-space:nowrap;user-select:none}
+table.t th.sort{cursor:pointer}table.t th.sort:hover{color:var(--bur)}
+table.t th .ar{opacity:.5;margin-left:4px}
+table.t td{padding:12px 14px;border-bottom:1px solid #F0EDE4;vertical-align:middle}
+table.t tr:last-child td{border-bottom:0}
+table.t tbody tr{transition:background .12s}
+table.t tbody tr:hover{background:#FCFAF4}
+table.t tr.click{cursor:pointer}
+.cell{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--obs)}
+.cell small{display:block;font-weight:600;color:var(--grey);font-size:12px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.tools .sp{margin-left:auto}
+.inp,.sel,.ta{height:38px;border:1px solid #D9D5C9;border-radius:9px;padding:0 12px;background:#fff;width:100%}
+.ta{height:auto;padding:10px 12px;min-height:80px;resize:vertical}
+.inp:focus,.sel:focus,.ta:focus{outline:2px solid var(--gold);outline-offset:0;border-color:var(--gold)}
+.tools .inp,.tools .sel{width:auto;min-width:150px}
+.tools .search{position:relative}.tools .search input{padding-left:34px;min-width:240px}.tools .search svg{position:absolute;left:10px;top:10px;color:var(--grey)}
+.pag{display:flex;align-items:center;gap:6px;padding:12px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--grey);font-weight:600;flex-wrap:wrap}
+.pag .sp{margin-left:auto;display:flex;gap:6px}
+.pag button{min-width:32px;height:30px;border:1px solid var(--line);background:#fff;border-radius:7px;cursor:pointer;font-weight:700}
+.pag button.on{background:var(--bur);color:#fff;border-color:var(--bur)}.pag button:disabled{opacity:.4;cursor:default}
+.empty{padding:44px 20px;text-align:center;color:var(--grey);font-weight:600}
+.empty b{display:block;color:var(--obs);font-size:15px;margin-bottom:4px}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto;scrollbar-width:thin}
+.tabs button{background:none;border:0;padding:11px 16px;font-weight:700;color:var(--grey);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;margin-bottom:-1px}
+.tabs button:hover{color:var(--bur)}.tabs button.on{color:var(--bur);border-bottom-color:var(--gold)}
+.subtabs{display:inline-flex;gap:4px;background:var(--grey-t);padding:4px;border-radius:10px;margin-bottom:14px;flex-wrap:wrap}
+.subtabs button{border:0;background:none;padding:6px 14px;border-radius:7px;font-weight:700;color:#666;cursor:pointer}
+.subtabs button.on{background:#fff;color:var(--bur);box-shadow:var(--sh)}
+.tabpane{animation:pgin .25s ease both}
+
+/* modal / drawer / toast */
+.modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:16px;background:rgba(17,19,21,.55);animation:fade .18s ease both}
+.mbox{background:#fff;border-radius:14px;width:min(560px,100%);max-height:92vh;display:flex;flex-direction:column;box-shadow:var(--sh2);animation:pop .22s ease both}
+.mbox.lg{width:min(860px,100%)}.mbox.sm{width:min(420px,100%)}
+.mh{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mh h3{font-size:18px}
+.mb{padding:20px 22px;overflow:auto}
+.mf{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;background:#FBF9F3;border-radius:0 0 14px 14px;flex-wrap:wrap}
+@keyframes fade{from{opacity:0}to{opacity:1}}@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:#fff;z-index:95;box-shadow:var(--sh2);display:flex;flex-direction:column;animation:slide .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes slide{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.dscrim{position:fixed;inset:0;background:rgba(17,19,21,.45);z-index:94;animation:fade .2s both}
+.drawer .mb{flex:1}
+.toasts{position:fixed;right:20px;bottom:20px;z-index:200;display:flex;flex-direction:column;gap:10px}
+.toast{background:var(--obs);color:#fff;border-radius:10px;padding:13px 18px;font-weight:700;box-shadow:var(--sh2);display:flex;gap:10px;align-items:center;max-width:380px;animation:tin .3s ease both;border-left:4px solid var(--gold)}
+.toast.ok{border-left-color:#3DAA80}.toast.err{border-left-color:#E5645B}
+@keyframes tin{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+.menu{position:absolute;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--sh2);min-width:170px;z-index:120;padding:6px;animation:fade .12s both}
+.menu button,.menu a{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;border-radius:7px;cursor:pointer;font-weight:600}
+.menu button:hover,.menu a:hover{background:var(--gold-t)}.menu .dng{color:var(--red)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+
+/* forms */
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.fg .f{display:flex;flex-direction:column;gap:5px}.fg .f.w{grid-column:1/-1}
+.fg label{font-weight:700;font-size:12.5px;color:#55585c}
+.fg .err{color:var(--red);font-size:12px;font-weight:600;display:none}.fg .f.bad .err{display:block}.fg .f.bad .inp,.fg .f.bad .sel{border-color:var(--red)}
+.chk{display:flex;gap:8px;align-items:center;font-weight:600}.chk input{accent-color:var(--bur);width:16px;height:16px}
+
+/* bits */
+.bar{height:8px;background:var(--grey-t);border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--bur);border-radius:8px;transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.bar.g i{background:var(--green)}.bar.y i{background:var(--gold)}.bar.n i{background:var(--navy)}
+.list{display:flex;flex-direction:column}
+.li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #F0EDE4}.li:last-child{border-bottom:0}
+.li .tx{flex:1;min-width:0}.li .tx b{display:block;font-weight:700;color:var(--obs)}.li .tx small{color:var(--grey);font-weight:600;font-size:12.5px}
+.li .rt{font-weight:800;color:var(--obs);white-space:nowrap}
+.tl{position:relative;padding-left:22px}.tl::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl .e{position:relative;padding:0 0 16px}.tl .e::before{content:"";position:absolute;left:-21px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--gold);border:2px solid #fff;box-shadow:0 0 0 1px var(--gold)}
+.tl .e b{display:block;font-weight:700;color:var(--obs)}.tl .e small{color:var(--grey);font-weight:600}
+.dl{display:grid;grid-template-columns:140px 1fr;gap:8px 14px}.dl dt{color:var(--grey);font-weight:700;font-size:12.5px}.dl dd{font-weight:600;color:var(--obs)}
+.chip{display:inline-block;background:var(--grey-t);padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;margin:0 4px 4px 0;color:#555}
+.chip.b{background:var(--navy-t);color:var(--navy)}.chip.p{background:var(--bur-t);color:var(--bur)}.chip.y{background:var(--gold-t);color:#7a6210}
+.alert{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--gold-t);border:1px solid #E5D48E;font-weight:600}
+.alert.lock{background:var(--bur-t);border-color:#DDB6BC;color:var(--bur2)}
+.alert.red{background:var(--red-t);border-color:#E6B8B4}
+.sec{font-size:13px;font-weight:800;color:var(--bur);margin:0 0 10px}
+.mini{font-size:12px;color:var(--grey);font-weight:600}
+.flex{display:flex;gap:10px;align-items:center}.wrap{flex-wrap:wrap}.sp{flex:1}
+.acts li{list-style:none}
+
+/* charts */
+.ch-svg{width:100%;height:auto;display:block;overflow:visible}
+.ch-svg text{font-family:'Quicksand',sans-serif;font-size:11px;font-weight:600;fill:#8B8A84}
+.ch-svg .gl{stroke:#EFEBDF;stroke-width:1}
+.ch-svg .bar-r{transform-box:fill-box;transform-origin:bottom;animation:grow .8s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+.ch-svg .ln{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.2s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;font-weight:700;color:#666}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.cal .dh{padding:8px;font-size:12px;font-weight:700;color:var(--grey);background:#FBF9F3;text-align:center;border-bottom:1px solid var(--line)}
+.cal .dc{min-height:92px;padding:6px;border-right:1px solid #F0EDE4;border-bottom:1px solid #F0EDE4;font-size:12px}
+.cal .dc:nth-child(7n){border-right:0}
+.cal .dc.mut{background:#FBF9F3;color:#bbb}.cal .dc.today{background:var(--gold-t)}
+.cal .dc b{font-weight:800}
+.cal .ev{display:block;margin-top:3px;background:var(--bur);color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border:0;width:100%;text-align:left}
+.cal .ev.n{background:var(--navy)}.cal .ev.g{background:var(--green)}.cal .ev.y{background:var(--gold);color:var(--obs)}
+
+/* hierarchy */
+.hier{display:flex;flex-direction:column;align-items:center;gap:0}
+.hier .nd{background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px 22px;text-align:center;min-width:240px;font-weight:700}
+.hier .nd small{display:block;color:var(--grey);font-weight:600}
+.hier .nd.on{border-color:var(--bur);background:var(--bur-t)}
+.hier .ar{width:2px;height:22px;background:var(--gold);position:relative}.hier .ar::after{content:"";position:absolute;bottom:-1px;left:-5px;border:6px solid transparent;border-top:8px solid var(--gold);border-bottom:0}
+
+.cert{background:#fff;border:3px double var(--bur);padding:34px 30px;text-align:center;position:relative;color:var(--obs)}
+.cert .wm{position:absolute;inset:0;display:grid;place-items:center;font-size:70px;font-weight:800;color:rgba(110,23,37,.06);transform:rotate(-24deg);pointer-events:none;letter-spacing:.1em}
+.cert h2{font-size:26px;color:var(--bur);letter-spacing:.06em;margin:10px 0 4px}
+.cert p{margin:8px 0}.cert .nm{font-size:28px;font-weight:800;border-bottom:1px solid var(--gold);display:inline-block;padding:0 24px 4px;margin:6px 0}
+.cert .sg{display:flex;justify-content:space-between;align-items:flex-end;margin-top:26px;gap:12px}
+.qr{width:84px;height:84px;display:grid;grid-template-columns:repeat(11,1fr);border:4px solid #fff;outline:1px solid var(--obs);flex:none}
+.qr i{background:var(--obs)}.qr i.o{background:#fff}
+
+.skel{display:grid;place-items:center;min-height:60vh;text-align:center}
+
+/* responsive */
+@media (max-width:1600px){.g6{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:1280px){.g6{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1024px){.g21,.g12,.g3{grid-template-columns:1fr}.g3.keep{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:900px){
+  .app,.app.collapsed{grid-template-columns:1fr;--sw:268px}
+  .side{position:fixed;left:0;top:0;transform:translateX(-100%);transition:transform .25s;width:268px}
+  .app.collapsed .brand div,.app.collapsed .ng>button span,.app.collapsed .ng>button .chev{display:revert!important}
+  .app.collapsed .ng.open .items{display:block!important}.app.collapsed .sidefoot{display:block}
+  .app.collapsed .ng>button{justify-content:flex-start}
+  .app.navopen .side{transform:none}
+  .app.navopen~.scrim{opacity:1;pointer-events:auto}
+  .top{padding:0 14px}.gsearch{display:none}.crumb{display:none}.top .sp2{margin-left:auto}
+  .content{padding:20px 14px 30px}.phead h1{font-size:23px}
+  .user div{display:none}
+}
+@media (max-width:760px){
+  .g2,.g3,.g4,.g6,.g3.keep{grid-template-columns:1fr 1fr}
+  .fg{grid-template-columns:1fr}
+  table.t thead{display:none}
+  table.t,table.t tbody,table.t tr,table.t td{display:block;width:100%}
+  table.t tr{border:1px solid var(--line);border-radius:10px;margin:10px 12px;width:auto;padding:6px 0;background:#fff}
+  table.t td{border:0;display:flex;justify-content:space-between;gap:14px;padding:7px 14px;text-align:right}
+  table.t td::before{content:attr(data-label);font-weight:700;color:var(--grey);font-size:12px;text-align:left}
+  .tools .search input{min-width:0;width:100%}.tools .search{flex:1 1 100%}
+  .dl{grid-template-columns:110px 1fr}
+  .pill.local{display:none}
+  .foot .sp{margin-left:0}
+}
+@media (max-width:520px){.g2,.g3,.g4,.g6,.g3.keep{grid-template-columns:1fr}.kpi .v{font-size:26px}.pill.org{display:none}}
+
+/* ===== page loader — bubbles ===== */
+#cms-load{position:fixed;inset:0;z-index:9999;background:var(--ivory);display:grid;place-items:center;transition:opacity .45s ease,visibility .45s ease}
+#cms-load.hide{opacity:0;visibility:hidden;pointer-events:none}
+#cms-load .orbit{position:relative;width:140px;height:140px;display:grid;place-items:center}
+#cms-load .orbit b{font-family:'Quicksand',system-ui,sans-serif;font-size:22px;font-weight:800;letter-spacing:.14em;color:var(--bur);animation:cmsbubbletext 2.4s ease-in-out infinite}
+#cms-load .orbit i{position:absolute;top:50%;left:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--bur);box-shadow:0 0 0 3px rgba(110,23,37,.08),0 4px 12px rgba(110,23,37,.25);transform-origin:0 0;animation:cmsorbit 2.4s linear infinite}
+#cms-load .orbit i:nth-child(1){background:var(--bur);animation-delay:0s}
+#cms-load .orbit i:nth-child(2){background:var(--gold);animation-delay:-.4s;width:11px;height:11px;margin:-5.5px 0 0 -5.5px}
+#cms-load .orbit i:nth-child(3){background:var(--navy);animation-delay:-.8s;width:9px;height:9px;margin:-4.5px 0 0 -4.5px}
+#cms-load .orbit i:nth-child(4){background:var(--green);animation-delay:-1.2s;width:12px;height:12px;margin:-6px 0 0 -6px}
+#cms-load .orbit i:nth-child(5){background:var(--bur3);animation-delay:-1.6s;width:10px;height:10px;margin:-5px 0 0 -5px}
+#cms-load .orbit i:nth-child(6){background:var(--gold2);animation-delay:-2s;width:13px;height:13px;margin:-6.5px 0 0 -6.5px}
+#cms-load .tag{position:absolute;bottom:36px;left:0;right:0;text-align:center;font-weight:700;font-size:12px;color:var(--grey);letter-spacing:.08em}
+@keyframes cmsorbit{
+  0%   {transform:rotate(0deg)   translateX(64px) rotate(0deg)   scale(1)}
+  50%  {transform:rotate(180deg) translateX(64px) rotate(-180deg) scale(1.25)}
+  100% {transform:rotate(360deg) translateX(64px) rotate(-360deg) scale(1)}
+}
+@keyframes cmsbubbletext{
+  0%,100%{transform:scale(1);opacity:.95}
+  50%{transform:scale(1.08);opacity:1}
+}
+@media (prefers-reduced-motion:reduce){
+  #cms-load .orbit i,#cms-load .orbit b{animation:none}
+}
+</style></head><body>
+
+<div id="cms-load" role="status" aria-live="polite" aria-label="Loading">
+  <div class="orbit">
+    <b>CMS</b>
+    <i></i><i></i><i></i><i></i><i></i><i></i>
+  </div>
+  <div class="tag">PARISH YETU</div>
+</div>
+
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script defer src="/js/firebase-config.js"></script>
+<script defer src="/js/firebase-init.js"></script>
+<script defer src="/js/core.js"></script>
+
+<script defer>
+(function(){
+  var t = 0;
+  function ready(){
+    if (typeof Boot !== 'undefined' && Boot.guard) { run(); return; }
+    if (++t > 100) { if(window.PageLoader) PageLoader.done(); return; }
+    setTimeout(ready, 50);
+  }
+  function run(){ Boot.guard(function(){
+
+(function(){
+/* PARISH YETU · Station Management (HQ). Stations are optional: a parish without stations sees an empty
+   state and nothing else changes. Every change goes through the trusted Worker (POST /api/stations);
+   this page only reads. Station report reviews are written with the normal data layer (rules-checked). */
+const u=Auth.user(),pid=Ctx.parishId,ref=FB.db.collection('parishes').doc(pid);
+const S={stations:[],positions:{},leaders:[]};
+const cap=s=>String(s||'').charAt(0).toUpperCase()+String(s||'').slice(1);
+const badge=s=>UI.bd(cap(s||'inactive'));
+const st=id=>S.stations.find(s=>s.id===id);
+const posOf=sid=>S.positions[sid]||[];
+const leader=id=>S.leaders.find(l=>l.id===id);
+const modsOn=s=>STATION_MODULES.filter(m=>s&&s.modules&&s.modules[m.k]);
+const permText=p=>Object.entries(p||{}).map(([k,a])=>((stationMod(k)||{}).label||k)+': '+a.join(', ')).join(' · ')||'No permissions yet';
+const TEMPLATES=[
+ {t:'Station Chairperson',d:'Leads the station council, oversees activities and reports to the parish.',p:{members:['view'],families:['view'],events:['view','create','edit'],attendance:['view'],collections:['view'],reports:['view','create','edit']}},
+ {t:'Station Secretary',d:'Keeps member and family records, meeting minutes, notices and attendance.',p:{members:['view','create','edit','export'],families:['view','create','edit'],events:['view','create','edit'],attendance:['view','create','edit'],communications:['view','create','edit'],reports:['view','create','edit']}},
+ {t:'Station Treasurer',d:'Records station collections and authorised expenses; prepares financial reports.',p:{collections:['view','create','edit','export'],expenses:['view','create','edit','export'],budgets:['view'],reports:['view','create','edit']}},
+ {t:'CWA Moderator',d:'Leads the Catholic Women Association at the station: members, meetings and reports.',p:{cwa:['view','create','edit','export'],attendance:['view','create','edit'],reports:['view','create','edit']}},
+ {t:'CWA Secretary',d:'Keeps the CWA register and meeting minutes.',p:{cwa:['view','create','edit'],attendance:['view','create','edit'],reports:['view','create']}},
+ {t:'CWA Treasurer',d:'Records CWA contributions.',p:{cwa:['view'],collections:['view','create'],reports:['view','create']}},
+ {t:'SCC Coordinator',d:'Coordinates the Small Christian Communities of the station.',p:{scc:['view','create','edit','export'],members:['view'],attendance:['view','create'],reports:['view','create','edit']}},
+ {t:'SCC Leader',d:'Leads one Small Christian Community.',p:{scc:['view','edit'],attendance:['view','create']}},
+ {t:'Catechism Coordinator',d:'Runs catechesis classes and candidates at the station.',p:{catechesis:['view','create','edit','delete','export'],attendance:['view','create','edit'],reports:['view','create','edit']}},
+ {t:'Catechist',d:'Teaches a catechesis class.',p:{catechesis:['view','create','edit'],attendance:['view','create']}},
+ {t:'Youth Coordinator',d:'Youth ministry: groups, activities and attendance.',p:{ministries:['view','create','edit'],events:['view','create','edit'],attendance:['view','create']}},
+ {t:'Choir Leader',d:'Leads the station choir.',p:{ministries:['view','edit'],attendance:['view','create']}},
+ {t:'Custom Position',d:'',p:{}}
+];
+
+async function load(){
+ const ss=await ref.collection('stations').get();
+ S.stations=ss.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+ const ps=await Promise.all(S.stations.map(s=>ref.collection('stations').doc(s.id).collection('positions').get()));
+ S.positions={};S.stations.forEach((s,i)=>{S.positions[s.id]=ps[i].docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a._c||0)-(b._c||0))});
+ const [us,rr,rec]=await Promise.all([FB.db.collection('users').where('parishId','==',pid).where('role','==','station').limit(500).get(),ref.collection('stationReports').limit(500).get(),ref.collection('stationRecords').limit(2000).get()]);
+ S.leaders=us.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+ const strip=d=>{const o={...d.data(),id:d.id};delete o.createdAt;delete o.updatedAt;return o};
+ const D=DB.load();D.stationReports=rr.docs.map(strip).sort((a,b)=>(b._c||0)-(a._c||0));D.stationRecords=rec.docs.map(strip);DB._index();
+}
+let redraw=()=>{};
+async function refresh(msg){try{await load()}catch(e){UI.toast('Saved, but the list could not be refreshed: '+e.message,'err')}if(msg)UI.toast(msg);redraw()}
+/* Runs a Worker action from a button: busy state, error shown, list refreshed on success. */
+async function run(btn,action,body,msg){if(btn){btn.disabled=true;btn.dataset.t=btn.textContent;btn.textContent='Saving…'}
+ try{const r=await Api.stations(action,body);await refresh(msg);return r}
+ catch(e){UI.toast(e.message,'err');if(btn){btn.disabled=false;btn.textContent=btn.dataset.t}return null}}
+
+/* ---------- forms ---------- */
+const codeFrom=name=>{const w=String(name||'').replace(/[^A-Za-z0-9 ]/g,' ').split(/\s+/).filter(x=>x&&!/^(st|saint|station|of|the|catholic|church|parish|outstation)$/i.test(x));const base=(w[0]||'STN').slice(0,6).toUpperCase();let n=1,c;do{c=base+'-'+String(n++).padStart(2,'0')}while(S.stations.some(s=>s.code===c));return c};
+const sFields=creating=>[{k:'name',label:'Station name',req:true,placeholder:"e.g. St. Peter's Station"},...(creating?[{k:'code',label:'Station code',req:true,hint:'Unique within the parish. It cannot be changed later.'}]:[]),{k:'location',label:'Physical location',req:true,placeholder:'Village / landmark'},{k:'phone',label:'Contact telephone',type:'tel',req:true},{k:'email',label:'Contact email (optional)',type:'email'},{k:'status',label:'Status',type:'select',blank:false,options:[{v:'active',l:'Active'},{v:'inactive',l:'Inactive'},{v:'suspended',l:'Suspended'}]},{k:'description',label:'Description',type:'textarea',w:1}];
+function modPicker(mods){const gs=[...new Set(STATION_MODULES.map(m=>m.g))];return `<div class="grid g2" style="gap:12px">${gs.map(g=>`<div class="card"><div class="cb"><b>${esc(g)}</b>${STATION_MODULES.filter(m=>m.g===g).map(m=>`<label class="chk" style="display:flex;margin-top:8px"><input type="checkbox" data-mod="${m.k}" ${mods[m.k]?'checked':''}> ${esc(m.label)}</label>`).join('')}</div></div>`).join('')}</div>`}
+const readPicker=(host,mods)=>$$('[data-mod]',host).forEach(c=>{mods[c.dataset.mod]=c.checked});
+
+function wizard(){
+ const vals={status:'active'},mods={members:true,families:true,events:true,attendance:true,reports:true};
+ const m=UI.modal({title:'Create station',size:'lg',body:'<div class="wz"></div>',footer:false});const host=$('.wz',m);
+ const s1=()=>{host.innerHTML=`<p class="mini" style="margin-bottom:12px">Step 1 of 2 · Station details. The station is created under <b>${esc(DB.load().parish.name)}</b>.</p>`;
+  const fm=UI.form({fields:sFields(true),values:{...vals,code:vals.code||''}});host.appendChild(fm.el);
+  const nm=fm.el.elements.name,cd=fm.el.elements.code;let touched=!!vals.code;cd.oninput=()=>{touched=true;cd.value=cd.value.toUpperCase()};nm.oninput=()=>{if(!touched)cd.value=codeFrom(nm.value)};
+  host.insertAdjacentHTML('beforeend','<div class="flex mt" style="justify-content:flex-end;gap:8px"><button class="btn" data-c>Cancel</button><button class="btn p" data-n>Next: functionalities</button></div>');
+  $('[data-c]',host).onclick=()=>m.close();
+  $('[data-n]',host).onclick=()=>{const v=fm.get();if(!v){UI.toast('Please complete the required fields','err');return}if(S.stations.some(s=>s.code===String(v.code).toUpperCase())){UI.toast('That station code is already used','err');return}Object.assign(vals,v);s2()}};
+ const s2=()=>{host.innerHTML=`<p class="mini" style="margin-bottom:12px">Step 2 of 2 · Choose what <b>${esc(vals.name)}</b> needs. You can change this at any time; switching a functionality off never deletes its records.</p>${modPicker(mods)}<div class="flex mt" style="justify-content:flex-end;gap:8px"><button class="btn" data-b>Back</button><button class="btn p" data-go>Create station</button></div>`;
+  $('[data-b]',host).onclick=()=>{readPicker(host,mods);s1()};
+  $('[data-go]',host).onclick=async e=>{readPicker(host,mods);const r=await run(e.target,'station.create',{...vals,modules:mods},'Station created');if(r){m.close();positionsFor(r.station.id)}}};
+ s1();
+}
+function editStation(s){UI.formModal({title:'Edit station — '+s.name,size:'lg',fields:sFields(false),values:s,submit:'Save changes',onSave:v=>{run(null,'station.update',{stationId:s.id,...v},'Station updated')}})}
+function configure(s){const mods={...(s.modules||{})};const m=UI.modal({title:'Functionalities — '+s.name,size:'lg',body:`<p class="mini" style="margin-bottom:12px">Only enabled functionalities appear in the station workspace, and only for leaders whose positions include them. Switching one off hides it; its records are kept and return when it is switched on again.</p>${modPicker(mods)}`,buttons:[{label:'Cancel'},{label:'Save functionalities',cls:'p',keep:true,fn:(mm,close)=>{readPicker(mm,mods);run(null,'station.update',{stationId:s.id,modules:mods},'Functionalities updated').then(r=>{if(r)close()})}}]})}
+function setStationStatus(s,status){UI.confirm({title:(status==='active'?'Activate ':'Deactivate ')+s.name,msg:status==='active'?'Station leaders regain access to the enabled functionalities.':'Station leaders immediately lose access to every station record. Records and accounts are kept.',ok:status==='active'?'Activate':'Deactivate',danger:status!=='active'},()=>run(null,'station.update',{stationId:s.id,status},'Station '+(status==='active'?'activated':'deactivated')))}
+
+/* ---------- positions ---------- */
+let curStation='';
+function positionForm(s,p){
+ p=p||{permissions:{},status:'active'};const perms=JSON.parse(JSON.stringify(p.permissions||{}));const on=s.modules||{};
+ const matrix=()=>`<div class="tw"><table class="t"><thead><tr><th>Functionality</th>${STATION_ACTIONS.map(a=>`<th style="text-align:center">${cap(a)}</th>`).join('')}</tr></thead><tbody>${STATION_MODULES.map(m=>`<tr style="${on[m.k]?'':'opacity:.55'}"><td>${esc(m.label)}${on[m.k]?'':'<small>Not enabled at this station</small>'}</td>${STATION_ACTIONS.map(a=>`<td style="text-align:center">${m.acts.includes(a)||a==='manage'?`<input type="checkbox" aria-label="${esc(m.label+' '+a)}" data-p="${m.k}" data-a="${a}" ${(perms[m.k]||[]).includes(a)?'checked':''}>`:'<span class="mini">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ const body=document.createElement('div');
+ body.innerHTML=`${p.id?'':`<div class="f" style="margin-bottom:10px"><label>Start from a template (optional)</label><select class="sel" data-tpl><option value="">Select a template…</option>${TEMPLATES.map((t,i)=>`<option value="${i}">${esc(t.t)}</option>`).join('')}</select><span class="mini">A template only pre-fills the form. Nothing is granted until you save the permissions shown below.</span></div>`}<div data-f></div><h4 style="margin:14px 0 6px">Permissions</h4><p class="mini" style="margin-bottom:8px">Grant only what the role needs. “Manage” grants every action of that functionality. Leaders never see other stations or HQ records.</p><div data-m>${matrix()}</div>`;
+ const fm=UI.form({fields:[{k:'title',label:'Position title',req:true},{k:'status',label:'Status',type:'select',blank:false,options:[{v:'active',l:'Active'},{v:'inactive',l:'Inactive (no access)'}]},{k:'description',label:'Responsibilities',type:'textarea',w:1}],values:p});$('[data-f]',body).appendChild(fm.el);
+ const tpl=$('[data-tpl]',body);if(tpl)tpl.onchange=()=>{const t=TEMPLATES[+tpl.value];if(!t)return;fm.el.elements.title.value=t.t==='Custom Position'?'':t.t;fm.el.elements.description.value=t.d;Object.keys(perms).forEach(k=>delete perms[k]);Object.assign(perms,JSON.parse(JSON.stringify(t.p)));$('[data-m]',body).innerHTML=matrix()};
+ UI.modal({title:(p.id?'Edit position — '+p.title:'New position at '+s.name),size:'lg',body,buttons:[{label:'Cancel'},{label:p.id?'Save position':'Create position',cls:'p',keep:true,fn:(m,close)=>{const v=fm.get();if(!v){UI.toast('Give the position a title','err');return}
+  const out={};$$('[data-p]',body).forEach(c=>{if(c.checked)(out[c.dataset.p]=out[c.dataset.p]||[]).push(c.dataset.a)});
+  run(null,'position.save',{stationId:s.id,positionId:p.id||'',template:tpl&&TEMPLATES[+tpl.value]?TEMPLATES[+tpl.value].t:(p.template||''),...v,permissions:out},p.id?'Position updated':'Position created').then(r=>{if(r)close()})}}]});
+}
+function assign(s,p){const opts=S.leaders.filter(l=>l.stationId===s.id&&l.status==='active').map(l=>({v:l.id,l:l.name+' · '+(l.loginPhone||'')}));
+ UI.formModal({title:'Assign — '+p.title,size:'sm',fields:[{k:'uid',label:'Holder',type:'select',options:[{v:'',l:'— Vacant —'},...opts],blank:false,hint:opts.length?'The previous holder loses this position and its permissions immediately.':'No active leaders at this station yet. Add one under Station Leadership.'}],values:{uid:p.holderUid||''},submit:'Save',onSave:v=>{run(null,'position.assign',{stationId:s.id,positionId:p.id,uid:v.uid},v.uid?'Position assigned':'Position vacated')}})}
+function positionsFor(sid){curStation=sid;const h='Positions & Permissions';if(decodeURIComponent(location.hash.slice(1))===h)redraw();else location.hash=h}
+
+/* ---------- leaders ---------- */
+function posChecks(sid,mine){const ps=posOf(sid);return ps.length?ps.map(p=>{const busy=p.holderUid&&p.holderUid!==mine;return `<label class="chk" style="display:flex;margin-top:6px;${busy?'opacity:.55':''}"><input type="checkbox" data-pos="${p.id}" ${p.holderUid&&p.holderUid===mine?'checked':''} ${busy?'disabled':''}> ${esc(p.title)}${busy?` <span class="mini">· held by ${esc(p.holderName||'someone')}</span>`:''}${p.status==='inactive'?' <span class="mini">· inactive</span>':''}</label>`}).join(''):'<p class="mini">This station has no positions yet. Create them under Positions & Permissions (you can assign later).</p>'}
+function showCreds(name,r){const t='PARISH YETU sign-in for '+name+'\nPhone number: '+r.loginId+'\nTemporary password: '+r.password+'\nSign in at '+location.origin+'/login and choose a new password.';
+ UI.modal({title:'Sign-in details — '+name,size:'sm',body:`<div class="alert" style="margin-bottom:12px">${ic('lock')}<span>Shown <b>only once</b> and never stored. Give these to ${esc(name)} privately. They must choose a new password the first time they sign in.</span></div><div class="list"><div class="li"><span>Phone number (sign-in)</span><b>${esc(r.loginId)}</b></div><div class="li"><span>Temporary password</span><b style="font-family:monospace;font-size:16px">${esc(r.password)}</b></div><div class="li"><span>Sign-in page</span><b>${esc(location.origin)}/login</b></div></div>`,buttons:[{label:'Copy details',keep:true,fn:()=>{navigator.clipboard.writeText(t).then(()=>UI.toast('Copied')).catch(()=>UI.toast('Copy failed — write the details down','err'))}},{label:'Done',cls:'p'}]})}
+function pwChoice(defMode){return `<div class="f w"><label>Initial password</label><label class="chk" style="display:flex"><input type="radio" name="pwm" value="phone" ${defMode==='phone'?'checked':''}> Their phone number (they must change it at first sign-in)</label><label class="chk" style="display:flex"><input type="radio" name="pwm" value="generate" ${defMode==='generate'?'checked':''}> Generate a temporary password</label><label class="chk" style="display:flex"><input type="radio" name="pwm" value="custom"> Set a temporary password</label><input class="inp" data-pw type="text" placeholder="At least 8 characters" style="display:none;margin-top:6px" autocomplete="off"></div>`}
+function wirePw(body){const pw=$('[data-pw]',body);$$('[name=pwm]',body).forEach(r=>r.onchange=()=>{pw.style.display=$('[name=pwm]:checked',body).value==='custom'?'':'none'});return()=>({passwordMode:$('[name=pwm]:checked',body).value,password:pw.value})}
+function addLeader(sid){
+ if(!S.stations.length){UI.toast('Create a station first','err');return}
+ const body=document.createElement('div');
+ const fm=UI.form({fields:[{k:'name',label:'Full name',req:true},{k:'phone',label:'Phone number (sign-in)',type:'tel',req:true,placeholder:'0712345678',hint:'Used to sign in. Kenyan formats accepted: 07…, 01…, +254…'},{k:'email',label:'Email (optional, contact only)',type:'email'},{k:'stationId',label:'Station',type:'select',blank:false,req:true,options:S.stations.map(s=>({v:s.id,l:s.name}))},{k:'status',label:'Account status',type:'select',blank:false,options:[{v:'active',l:'Active'},{v:'suspended',l:'Suspended'}]}],values:{stationId:sid||curStation||S.stations[0].id,status:'active'}});
+ body.appendChild(fm.el);body.insertAdjacentHTML('beforeend',`<div class="f w" style="margin-top:6px"><label>Positions</label><div data-ps></div></div>${pwChoice('phone')}`);
+ const ps=$('[data-ps]',body),sel=fm.el.elements.stationId;const draw=()=>ps.innerHTML=posChecks(sel.value,'');sel.onchange=draw;draw();const pwv=wirePw(body);
+ UI.modal({title:'Add station leader',size:'lg',body,buttons:[{label:'Cancel'},{label:'Create account',cls:'p',keep:true,fn:(m,close)=>{const v=fm.get();if(!v){UI.toast('Please complete the required fields','err');return}
+  if(!Phone.norm(v.phone)){UI.toast('Enter a valid Kenyan mobile number, e.g. 0712345678','err');return}
+  const pw=pwv();if(pw.passwordMode==='custom'&&String(pw.password).length<8){UI.toast('A temporary password needs at least 8 characters','err');return}
+  run(null,'leader.create',{...v,...pw,positionIds:$$('[data-pos]:checked',body).map(c=>c.dataset.pos)},'Account created for '+v.name).then(r=>{if(r){close();showCreds(v.name,r)}})}}]});
+}
+function editLeader(l){
+ const body=document.createElement('div');
+ const fm=UI.form({fields:[{k:'name',label:'Full name',req:true},{k:'email',label:'Email (optional, contact only)',type:'email'},{k:'stationId',label:'Station',type:'select',blank:false,options:S.stations.map(s=>({v:s.id,l:s.name})),hint:'Moving to another station removes the positions held at the current one.'}],values:l});
+ body.appendChild(fm.el);body.insertAdjacentHTML('beforeend',`<p class="mini" style="margin:6px 0">Sign-in phone: <b>${esc(l.loginPhone||'')}</b> (to change it, create a new account and suspend this one).</p><div class="f w"><label>Positions</label><div data-ps></div></div>`);
+ const ps=$('[data-ps]',body),sel=fm.el.elements.stationId;const draw=()=>ps.innerHTML=posChecks(sel.value,sel.value===l.stationId?l.id:'');sel.onchange=draw;draw();
+ UI.modal({title:'Edit leader — '+l.name,size:'lg',body,buttons:[{label:'Cancel'},{label:'Save changes',cls:'p',keep:true,fn:(m,close)=>{const v=fm.get();if(!v)return;run(null,'leader.update',{uid:l.id,...v,positionIds:$$('[data-pos]:checked',body).map(c=>c.dataset.pos)},'Leader updated').then(r=>{if(r)close()})}}]});
+}
+function resetPw(l){const body=document.createElement('div');body.innerHTML=`<p style="margin-bottom:10px">${esc(l.name)} will be signed out everywhere and must choose a new password at the next sign-in. Their current password is never shown to anyone.</p>${pwChoice('generate')}`;const pwv=wirePw(body);
+ UI.modal({title:'Reset password',size:'sm',body,buttons:[{label:'Cancel'},{label:'Reset password',cls:'d',keep:true,fn:(m,close)=>{const pw=pwv();if(pw.passwordMode==='custom'&&String(pw.password).length<8){UI.toast('A temporary password needs at least 8 characters','err');return}run(null,'leader.resetPassword',{uid:l.id,...pw},'Password reset').then(r=>{if(r){close();showCreds(l.name,r)}})}}]})}
+function leaderStatus(l,status){UI.confirm({title:(status==='active'?'Reactivate ':'Suspend ')+l.name,msg:status==='active'?'They can sign in again with their current password.':'They are signed out immediately and lose all station access. Their positions and history are kept.',ok:status==='active'?'Reactivate':'Suspend',danger:status!=='active'},()=>run(null,'leader.status',{uid:l.id,status},status==='active'?'Account reactivated':'Account suspended'))}
+
+/* ---------- tabs ---------- */
+const stationRows=sid=>{const D=DB.load(),of=c=>(D[c]||[]).filter(r=>r.stationId===sid);const mk=Stats.mk(0);return{members:of('parishioners').filter(p=>p.status==='Active').length,families:of('families').length,cwa:of('stationRecords').filter(r=>r.module==='cwa'&&r.kind==='member').length,collections:sum(of('transactions').filter(t=>String(t.date||'').startsWith(mk)),t=>t.amount),expenses:sum(of('expenses').filter(e=>String(e.date||'').startsWith(mk)&&(e.status==='Approved'||e.status==='Paid')),e=>e.amount),last:Math.max(0,...['parishioners','families','stationRecords','transactions','expenses','events','stationReports'].flatMap(c=>of(c).map(r=>r._c||0)))}};
+const empty=p=>{p.innerHTML=`<div class="card"><div class="skel"><div style="max-width:520px;text-align:center">${ic('pin')}<h3 style="margin:10px 0 6px">No stations yet</h3><p style="color:var(--grey)">Stations are optional. Your parish (the HQ) keeps all of its records and modules whether or not you add stations. Create a station when another worship location needs its own leaders and records.</p><button class="btn p mt" data-new>${ic('plus')}Create station</button></div></div></div>`;$('[data-new]',p).onclick=wizard};
+function overview(p){
+ if(!S.stations.length)return empty(p);
+ const fin=can('finance')||(DB.c('transactions').length>0);
+ const pend=DB.c('stationReports').filter(r=>r.status==='Submitted').length;
+ const allP=S.stations.flatMap(s=>posOf(s.id));
+ p.innerHTML=`<div class="grid g4">${[UI.kpi({label:'Stations',icon:'pin',count:S.stations.length,sub:S.stations.filter(s=>s.status==='active').length+' active',cls:'k-bur'}),UI.kpi({label:'Station leaders',icon:'people',count:S.leaders.filter(l=>l.status==='active').length,sub:S.leaders.filter(l=>l.status!=='active').length+' suspended'}),UI.kpi({label:'Positions filled',icon:'shield',count:allP.filter(x=>x.holderUid).length,sub:'of '+allP.length+' positions'}),UI.kpi({label:'Reports awaiting review',icon:'report',count:pend,sub:DB.c('stationReports').length+' submitted in total'})].join('')}</div>
+ <div class="grid g2 mt">${S.stations.map(s=>{const r=stationRows(s.id),ls=S.leaders.filter(l=>l.stationId===s.id);return `<div class="card"><div class="ch"><div><h3>${esc(s.name)}</h3><small>${esc(s.code)} · ${esc(s.location||'')}</small></div>${badge(s.status)}</div><div class="cb"><div class="list"><div class="li"><span>Active members</span><b>${fmt(r.members)}</b></div><div class="li"><span>Families</span><b>${fmt(r.families)}</b></div>${s.modules&&s.modules.cwa?`<div class="li"><span>CWA members</span><b>${fmt(r.cwa)}</b></div>`:''}${fin?`<div class="li"><span>Collections this month</span><b>${ksh(r.collections)}</b></div><div class="li"><span>Approved expenses this month</span><b>${ksh(r.expenses)}</b></div>`:''}<div class="li"><span>Leaders</span><b>${ls.length?ls.map(l=>esc(l.name)).join(', '):'—'}</b></div><div class="li"><span>Last activity</span><b>${r.last?new Date(r.last).toLocaleDateString('en-GB'):'—'}</b></div><div class="li"><span>Functionalities</span><b>${modsOn(s).length}</b></div></div><div class="flex wrap mt" style="gap:8px"><button class="btn sm" data-cfg="${s.id}">Functionalities</button><button class="btn sm" data-pos="${s.id}">Positions</button><button class="btn sm" data-add="${s.id}">Add leader</button></div></div></div>`}).join('')}</div>`;
+ $$('[data-cfg]',p).forEach(b=>b.onclick=()=>configure(st(b.dataset.cfg)));$$('[data-pos]',p).forEach(b=>b.onclick=()=>positionsFor(b.dataset.pos));$$('[data-add]',p).forEach(b=>b.onclick=()=>addLeader(b.dataset.add));
+}
+function stationsTab(p){
+ if(!S.stations.length)return empty(p);
+ p.innerHTML='<div class="card" id="t"></div>';
+ UI.table($('#t',p),{rows:()=>S.stations,pageSize:10,search:s=>s.name+s.code+s.location,filters:[{key:'status',label:'All statuses',options:['active','inactive','suspended']}],
+  toolsHtml:t=>{const b=document.createElement('button');b.className='btn p';b.innerHTML=ic('plus')+'Create station';b.onclick=wizard;t.appendChild(b)},
+  cols:[{key:'name',label:'Station',render:s=>`<div class="cell">${UI.av(s.name,'b')}<div>${esc(s.name)}<small>${esc(s.code)} · ${esc(s.location||'')}</small></div></div>`},{key:'phone',label:'Contact',render:s=>esc(s.phone||'—')+(s.email?'<br><small>'+esc(s.email)+'</small>':'')},{key:'m',label:'Functionalities',sort:false,render:s=>modsOn(s).map(m=>`<span class="chip">${esc(m.label)}</span>`).join(' ')||'<span class="mini">None</span>'},{key:'l',label:'Leaders',val:s=>S.leaders.filter(l=>l.stationId===s.id).length},{key:'status',label:'Status',render:s=>badge(s.status)}],
+  actions:s=>[{label:'Edit details',fn:()=>editStation(s)},{label:'Functionalities',fn:()=>configure(s)},{label:'Positions & permissions',fn:()=>positionsFor(s.id)},{label:'Add leader',fn:()=>addLeader(s.id)},'-',s.status==='active'?{label:'Deactivate station',danger:true,fn:()=>setStationStatus(s,'inactive')}:{label:'Activate station',fn:()=>setStationStatus(s,'active')}]});
+}
+function positionsTab(p){
+ if(!S.stations.length)return empty(p);
+ if(!st(curStation))curStation=S.stations[0].id;const s=st(curStation);
+ p.innerHTML=`<div class="flex wrap" style="gap:10px;margin-bottom:14px;align-items:center"><label for="ps-st"><b>Station</b></label><select class="sel" id="ps-st">${S.stations.map(x=>`<option value="${x.id}" ${x.id===s.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select><span class="mini">Positions are independent of accounts: create them, set their permissions, then assign a leader.</span></div><div class="card" id="t"></div>`;
+ $('#ps-st',p).onchange=e=>{curStation=e.target.value;positionsTab(p)};
+ UI.table($('#t',p),{rows:()=>posOf(s.id),pageSize:12,search:x=>x.title+(x.holderName||''),placeholder:'Search positions…',
+  toolsHtml:t=>{const b=document.createElement('button');b.className='btn p';b.innerHTML=ic('plus')+'New position';b.onclick=()=>positionForm(s);t.appendChild(b)},
+  cols:[{key:'title',label:'Position',render:x=>`<div>${esc(x.title)}<small style="display:block;color:var(--grey)">${esc((x.description||'').slice(0,90))}</small></div>`},{key:'holderName',label:'Held by',render:x=>x.holderName?esc(x.holderName):'<span class="mini">Vacant</span>'},{key:'perm',label:'Permissions',sort:false,render:x=>`<small>${esc(permText(x.permissions))}</small>`},{key:'status',label:'Status',render:x=>badge(x.status)}],
+  actions:x=>[{label:'Edit position & permissions',fn:()=>positionForm(s,x)},{label:x.holderUid?'Reassign / vacate':'Assign',fn:()=>assign(s,x)},x.status==='active'?{label:'Deactivate',fn:()=>run(null,'position.save',{stationId:s.id,positionId:x.id,title:x.title,description:x.description,template:x.template,permissions:x.permissions,status:'inactive'},'Position deactivated')}:{label:'Activate',fn:()=>run(null,'position.save',{stationId:s.id,positionId:x.id,title:x.title,description:x.description,template:x.template,permissions:x.permissions,status:'active'},'Position activated')},'-',{label:'Delete position',danger:true,fn:()=>UI.confirm({title:'Delete '+x.title,msg:(x.holderName?x.holderName+' loses this position and its permissions immediately. ':'')+'Records created by this position are kept.',ok:'Delete',danger:true},()=>run(null,'position.delete',{stationId:s.id,positionId:x.id},'Position deleted'))}]});
+}
+function leadersTab(p){
+ if(!S.stations.length)return empty(p);
+ p.innerHTML='<div class="card" id="t"></div>';
+ UI.table($('#t',p),{rows:()=>S.leaders,pageSize:10,search:l=>l.name+(l.loginPhone||'')+(l.title||'')+(l.stationName||''),placeholder:'Search name, phone or position…',
+  filters:[{key:'stationName',label:'All stations',options:()=>S.stations.map(s=>s.name)},{key:'status',label:'All statuses',options:['active','suspended']}],
+  toolsHtml:t=>{const b=document.createElement('button');b.className='btn p';b.innerHTML=ic('plus')+'Add station leader';b.onclick=()=>addLeader();t.appendChild(b)},
+  cols:[{key:'name',label:'Leader',render:l=>`<div class="cell">${UI.av(l.name)}<div>${esc(l.name)}<small>${esc(l.loginPhone||'')}${l.email?' · '+esc(l.email):''}</small></div></div>`},{key:'stationName',label:'Station',render:l=>esc((st(l.stationId)||{}).name||l.stationName||'—')},{key:'title',label:'Positions',render:l=>esc(l.title||'—')},{key:'status',label:'Account',render:l=>badge(l.status)+(l.mustChangePassword?' <span class="chip">Password change pending</span>':'')}],
+  actions:l=>[{label:'Edit / change positions',fn:()=>editLeader(l)},{label:'Reset password',fn:()=>resetPw(l)},'-',l.status==='active'?{label:'Suspend account',danger:true,fn:()=>leaderStatus(l,'suspended')}:{label:'Reactivate account',fn:()=>leaderStatus(l,'active')}]});
+}
+function review(r,status){const need=status!=='Approved';UI.formModal({title:{Approved:'Approve report',Returned:'Return for correction','Info Requested':'Request more information'}[status],size:'sm',fields:[{k:'comment',label:need?'Comment to the station':'Comment (optional)',type:'textarea',req:need,w:1}],submit:status==='Approved'?'Approve':'Send',onSave:v=>{DB.upd('stationReports',r.id,{status,comment:v.comment||'',reviewedBy:u.name,reviewedAt:new Date().toISOString(),history:[...(r.history||[]),{at:new Date().toISOString(),by:u.name,action:status,comment:v.comment||''}]},'Stations','Station report '+status.toLowerCase()+': '+r.title);DB.flush().then(()=>{UI.toast('Report '+status.toLowerCase());redraw()})}})}
+function openReport(r){const can2=r.status==='Submitted';const d=UI.drawer({title:r.title,sub:(r.stationName||'')+' · '+(r.period||''),html:`<div class="flex wrap" style="gap:8px">${UI.bd(r.status)}<span class="chip">${esc((stationMod(r.module)||{}).label||r.module||'General')}</span></div><h4 class="mt">Summary</h4><p style="white-space:pre-wrap">${esc(r.summary||'')}</p>${r.figures?`<h4 class="mt">Figures</h4><p style="white-space:pre-wrap">${esc(r.figures)}</p>`:''}<h4 class="mt">History</h4><div class="list">${(r.history||[]).map(h=>`<div class="li"><span>${esc(h.action)} · ${esc(h.by||'')}<br><small>${esc(h.comment||'')}</small></span><b>${esc(String(h.at||'').slice(0,10))}</b></div>`).join('')||'<p class="mini">No history.</p>'}</div>`,footer:can2?[{label:'Request information',fn:c=>{c();review(r,'Info Requested')}},{label:'Return for correction',fn:c=>{c();review(r,'Returned')}},{label:'Approve',cls:'p',fn:c=>{c();review(r,'Approved')}}]:[{label:'Close',fn:c=>c()}]})}
+function reportsTab(p){
+ p.innerHTML='<div class="card" id="t"></div>';
+ UI.table($('#t',p),{rows:()=>DB.c('stationReports'),pageSize:10,search:r=>r.title+r.stationName+(r.submittedByName||''),filters:[{key:'stationName',label:'All stations',options:()=>S.stations.map(s=>s.name)},{key:'status',label:'All statuses',options:['Submitted','Approved','Returned','Info Requested','Draft']}],export:'station-reports',onRow:openReport,
+  cols:[{key:'title',label:'Report',render:r=>`<div>${esc(r.title)}<small style="display:block;color:var(--grey)">${esc(r.period||'')}</small></div>`},{key:'stationName',label:'Station'},{key:'module',label:'Area',render:r=>esc((stationMod(r.module)||{}).label||'General')},{key:'submittedByName',label:'Submitted by'},{key:'status',label:'Status',render:r=>UI.bd(r.status)}],
+  actions:r=>[{label:'Open',fn:()=>openReport(r)},...(r.status==='Submitted'?[{label:'Approve',fn:()=>review(r,'Approved')},{label:'Return for correction',fn:()=>review(r,'Returned')},{label:'Request information',fn:()=>review(r,'Info Requested')}]:[])]});
+}
+
+App.start({file:'/stations',mod:'stations',crumb:'Stations',group:'Station Management',title:'Station Management',subtitle:'Optional stations under this parish: their functionalities, leaders, positions, permissions and reports. The parish HQ is unaffected.',
+ actions:[{label:'Create station',cls:'p',icon:'plus',fn:wizard}],
+ render:host=>{host.innerHTML='<div class="card"><div class="skel">Loading stations…</div></div>';
+  load().then(()=>{const tabs=[{label:'Station Overview',render:overview},{label:'All Stations',render:stationsTab},{label:'Station Leadership',render:leadersTab},{label:'Positions & Permissions',render:positionsTab},{label:'Station Reports',render:reportsTab}];
+   UI.tabs(host,tabs.map(t=>({...t,render:pane=>{redraw=()=>t.render(pane);t.render(pane)}})));
+   window.addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));const b=$$('.tabs button',host).find(x=>x.dataset.id===h);if(b)b.click()});
+   if(window.PageLoader)PageLoader.done()})
+  .catch(e=>{console.error(e);host.innerHTML=`<div class="alert red">${ic('shield')}<span>Stations could not be loaded: ${esc(e.message)}. Nothing was changed. <a href="" style="text-decoration:underline">Try again</a></span></div>`;if(window.PageLoader)PageLoader.done()})}});
+})();
+
+
+  }); }
+  ready();
+})();
+</script>
+</body></html>

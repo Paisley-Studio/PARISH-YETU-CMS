@@ -158,6 +158,27 @@ test('registration: a failure after the parish is written resumes safely on retr
   assert.equal((await claims(x.uid)).role, 'admin');
 });
 
+test('registration: an abandoned attempt by another email does not block the parish forever', async () => {
+  const body = reg({ parish: { name: 'St Monica', town: 'Juja' } });
+  const a = await signUp('first-try@test.org');
+  const real = globalThis.fetch;
+  globalThis.fetch = (u, o) => (String(u).endsWith(':commit') && String(o && o.body).includes('auditLogs/registration')) ? Promise.resolve(new Response('boom', { status: 500 })) : real(u, o);
+  let r;
+  try { r = await api('/api/register-parish', body, a.token); } finally { globalThis.fetch = real; }
+  assert.equal(r.status, 500);
+  assert.equal((await get('registrations/' + a.uid)).data.state, 'failed');
+  const b = await signUp('brand-new@test.org'); // a fresh email for the same parish
+  const rb = await api('/api/register-parish', body, b.token);
+  assert.equal(rb.status, 200, JSON.stringify(rb.body));
+  assert.equal((await get('users/' + b.uid)).data.parishId, rb.body.parishId);
+  const ra = await api('/api/register-parish', body, a.token); // the abandoned account cannot take it back
+  assert.equal(ra.status, 409, JSON.stringify(ra.body));
+  assert.notEqual((await get('registrations/' + a.uid)).data.state, 'active');
+  assert.equal((await get('users/' + a.uid)).status, 404);
+  const c = await signUp('third@test.org'); // a finished registration still blocks duplicates
+  assert.equal((await api('/api/register-parish', body, c.token)).status, 409);
+});
+
 test('rules: parish A cannot read or write parish B private records', async () => {
   assert.equal((await get('parishes/holy-family-nairobi/parishioners/p1', adminA.token)).status, 403);
   assert.equal((await put('parishes/holy-family-nairobi/parishioners/x9', { id: 'x9', name: 'Injected' }, adminA.token)).status, 403);

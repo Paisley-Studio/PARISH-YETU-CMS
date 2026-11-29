@@ -159,9 +159,13 @@ async function run(){
   if(s.exists&&s.data().redirectTo){ // a parish address that was changed keeps working
    slug=s.data().redirectTo;history.replaceState(null,'','/'+slug+location.search+location.hash);s=await FB.db.doc('slugs/'+slug).get();
   }
-  if(!s.exists||!s.data().parishId)return stateView('Parish not found','This address does not belong to a parish on PARISH YETU. Check the link, or search for the parish in the directory.');
-  const pid=s.data().parishId;
-  const ds=await FB.db.doc('churchDirectory/'+pid).get();
+  let pid=s.exists?s.data().parishId:'',ds=null;
+  if(!pid){ // parishes listed before web addresses existed: their directory id is their address
+   ds=await FB.db.doc('churchDirectory/'+slug).get();
+   if(ds.exists){const own=ds.data().slug;if(own&&own!==slug){location.replace('/'+own+location.search+location.hash);return}pid=slug}
+  }
+  if(!pid)return stateView('Parish not found','This address does not belong to a parish on PARISH YETU. Check the link, or search for the parish in the directory.');
+  if(!ds)ds=await FB.db.doc('churchDirectory/'+pid).get();
   if(!ds.exists)return stateView('Parish not found','This parish is not listed on PARISH YETU.');
   const dir=ds.data();
   if(preview){
@@ -214,7 +218,7 @@ function render(pid,slug,dir,site,preview){
   <button class="burger" id="burger" aria-label="Menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <nav id="nav" aria-label="Parish">${navs.map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}<a class="btn sm" href="/login" style="margin-left:6px">Member login</a><a class="btn sm p" href="${join}">Join the parish</a></nav></div></header>
  <section class="hero">${banner?`<div class="bg" style="background-image:url('${esc(banner).replace(/'/g,'%27')}')"></div>`:''}<div class="wrap">
-  <div class="kick">${esc(dir.dioceseName||'Catholic Church')}${dir.deanery?' · '+esc(dir.deanery)+' Deanery':''}</div>
+  <div class="kick">${esc(dir.dioceseName||'Catholic Church')}${dir.deanery?' · '+esc(dir.deanery)+(/deanery/i.test(dir.deanery)?'':' Deanery'):''}</div>
   <h1>${esc(site.welcome||'Welcome to '+name)}</h1>
   ${site.motto?`<p class="motto">“${esc(site.motto)}”</p>`:''}
   ${site.about?`<p class="intro">${esc(site.about.length>220?site.about.slice(0,220).replace(/\s+\S*$/,'')+'…':site.about)}</p>`:''}

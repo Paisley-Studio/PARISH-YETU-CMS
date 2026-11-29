@@ -371,9 +371,13 @@ function payload(){
 const FIELD_STEP={name:0,parishType:0,country:0,county:0,town:0,address:0,priest:0,phone:0,email:0,dioceseId:1,deaneryId:1,deaneryOther:1,pName:1,pCountry:1,pArch:1,pLocation:1,pBishop:1,pDeanery:1,aName:2,aEmail:2,aPhone:2,pw:2,motto:3,about:3,patron:3,website:3,publicEmail:3,publicPhone:3,agree:4};
 
 async function ensureAccount(){
- if(FB.auth.currentUser)return FB.auth.currentUser;
+ const email=String(F.aEmail||'').trim();
+ const cu=FB.auth.currentUser;
+ // Signed in before opening the page, or the same email as an earlier attempt here: keep that account.
+ // An earlier attempt in this page with a different email: switch to the email now entered.
+ if(cu&&(signedIn||String(cu.email||'').toLowerCase()===email.toLowerCase()))return cu;
+ if(cu)await FB.auth.signOut();
  await FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
- const email=F.aEmail.trim();
  try{const c=await FB.auth.createUserWithEmailAndPassword(email,F.pw);try{await c.user.updateProfile({displayName:F.aName})}catch(e){}return c.user}
  catch(e){
   if(e.code!=='auth/email-already-in-use')throw e;

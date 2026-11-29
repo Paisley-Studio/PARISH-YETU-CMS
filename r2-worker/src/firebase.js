@@ -147,7 +147,9 @@ export async function getDoc(env, path, userToken) {
   if (r.status === 404 || (userToken && r.status === 403)) return null;
   if (!r.ok) throw new Error('Firestore read failed (' + r.status + ')');
   const d = await r.json();
-  return decodeFields(d.fields);
+  const out = decodeFields(d.fields);
+  Object.defineProperty(out, '_updateTime', { value: d.updateTime, enumerable: false });
+  return out;
 }
 
 export async function queryEq(env, collection, field, value, limit) {
@@ -160,10 +162,11 @@ export async function queryEq(env, collection, field, value, limit) {
 }
 
 /* Write builders. merge=true only replaces the listed top-level fields. Timestamps are server-side. */
-export function setW(path, data, { merge = false, mustNotExist = false, stamps = [] } = {}) {
+export function setW(path, data, { merge = false, mustNotExist = false, updateTime = '', stamps = [] } = {}) {
   const w = { update: { name: docName(path), fields: encodeFields(data) } };
   if (merge) w.updateMask = { fieldPaths: Object.keys(data).map(k => '`' + k.replace(/`/g, '\\`') + '`') };
   if (mustNotExist) w.currentDocument = { exists: false };
+  else if (updateTime) w.currentDocument = { updateTime }; // only if nobody changed the document since it was read
   if (stamps.length) w.updateTransforms = stamps.map(f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' }));
   return w;
 }
@@ -206,6 +209,28 @@ export async function createAuthUser(env, { email, password, displayName }) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.localId) { const e = new Error((j.error && j.error.message) || ('Account creation failed (' + r.status + ')')); e.authCode = j.error && j.error.message; throw e; }
   return j.localId;
+}
+/* Station leader accounts (stations.js). fields: password, disableUser, displayName, validSince (revokes
+ * every session issued before it). Returns the account's passwordUpdatedAt (ms) after the change. */
+export async function updateAuthUser(env, uid, fields) {
+  const body = { localId: uid };
+  if (fields.password != null) body.password = fields.password;
+  if (fields.disableUser != null) body.disableUser = !!fields.disableUser;
+  if (fields.displayName != null) body.displayName = fields.displayName;
+  if (fields.validSince) body.validSince = String(fields.validSince);
+  const r = await fetch(itBase(env) + '/accounts:update', { method: 'POST', headers: { Authorization: 'Bearer ' + await accessToken(env), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || ('Account update failed (' + r.status + ')')); e.authCode = j.error && j.error.message; throw e; }
+  const acct = await lookupUser(env, uid);
+  return Number((acct && acct.passwordUpdatedAt) || Date.now());
+}
+/* Checks a password without creating a browser session (public sign-in endpoint, web API key). */
+export async function verifyPassword(env, email, password) {
+  const base = emulated(env) ? 'http://' + env.AUTH_EMULATOR_HOST + '/identitytoolkit.googleapis.com' : 'https://identitytoolkit.googleapis.com';
+  const key = env.FIREBASE_WEB_API_KEY || (emulated(env) ? 'fake' : '');
+  if (!key) throw new Error('FIREBASE_WEB_API_KEY is not configured');
+  const r = await fetch(base + '/v1/accounts:signInWithPassword?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: false }) });
+  return r.ok;
 }
 export async function deleteAuthUser(env, uid) {
   await fetch(itBase(env) + '/accounts:delete', { method: 'POST', headers: { Authorization: 'Bearer ' + await accessToken(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ localId: uid }) }).catch(() => {});

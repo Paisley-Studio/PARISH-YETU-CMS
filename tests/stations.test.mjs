@@ -211,6 +211,17 @@ test('D. permission edits, reassignment and revocation apply immediately', async
   mary = await signIn(phoneAuthEmail('+254712345678'), rs.body.password);
   assert.equal((await api('/api/account/change-password', { currentPassword: rs.body.password, newPassword: 'Gloria2027y' }, mary.token)).status, 200);
   mary = await signIn(phoneAuthEmail('+254712345678'), 'Gloria2027y');
+  // keeping the issued password instead of changing it: access opens, the password stays the same
+  const rk = await st('leader.resetPassword', { uid: mary.uid }, priestA.token);
+  mary = await signIn(phoneAuthEmail('+254712345678'), rk.body.password);
+  assert.equal((await get('parishes/' + PA + '/stationRecords/c1', mary.token)).status, 403, 'blocked while change pending');
+  assert.equal((await api('/api/account/keep-password', {}, mary.token)).status, 200);
+  assert.equal((await get('users/' + mary.uid)).data.mustChangePassword, false);
+  assert.equal((await get('parishes/' + PA + '/stationRecords/c1', mary.token)).status, 200, 'access opens after keeping');
+  mary = await signIn(phoneAuthEmail('+254712345678'), rk.body.password);
+  assert.ok(mary.token, 'kept password still works');
+  assert.equal((await api('/api/account/change-password', { currentPassword: rk.body.password, newPassword: 'Gloria2027y' }, mary.token)).status, 200, 'can still change later');
+  mary = await signIn(phoneAuthEmail('+254712345678'), 'Gloria2027y');
 });
 
 test('12. station reports: submit, review, return, approve', async () => {

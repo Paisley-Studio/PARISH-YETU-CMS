@@ -206,6 +206,21 @@ A['position.delete'] = async (env, c, b) => {
   }
   await commit(env, writes);
   return { ok: true };
+}
+
+/* ---------- any signed-in user: keep the current (temporary / phone-number) password ----------
+ * Clears mustChangePassword without touching the password, so a station leader can start working
+ * straight away and change the password later from My Account. The caller is already signed in
+ * with that password (the ID token proves it), so nothing else needs checking. */
+export async function keepPassword(env, user) {
+  if (user.impersonatedBy) deny('This cannot be done during a support session.');
+  const me = await getDoc(env, 'users/' + user.sub);
+  if (!me || me.status !== 'active') deny('This account is not active.');
+  if (me.mustChangePassword !== true) return { ok: true };
+  const writes = [setW('users/' + user.sub, { mustChangePassword: false }, { merge: true, stamps: ['updatedAt'] })];
+  if (me.parishId && ID.test(me.parishId)) writes.push(audit(me.parishId, me, 'Kept the initial password', 'can be changed later in My Account'));
+  await commit(env, writes);
+  return { ok: true };
 };
 
 /* Give a position to a leader of the same station, or vacate it (uid ''). The previous holder loses it. */

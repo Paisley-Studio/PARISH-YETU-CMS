@@ -342,15 +342,18 @@ const phoneAcct=fu&&Phone.isAuthEmail(fu.email);
 const signIn=phoneAcct?Phone.local(u.phone):(fu&&fu.email)||u.email;
 App.start({file:'/account',mod:u.permissions,crumb:'My Account',group:'Account',title:'My Account',subtitle:forced?'Choose a new password to continue.':'Your sign-in details and password.',
  render:host=>{
-  host.innerHTML=`${forced?`<div class="alert" style="margin-bottom:16px">${ic('lock')}<span><b>Please choose a new password.</b> You signed in with a temporary password set by your parish. You can use PARISH YETU as soon as you have chosen your own.</span></div>`:''}
+  host.innerHTML=`${forced?`<div class="alert" style="margin-bottom:16px">${ic('lock')}<span><b>Choose a new password, or keep your current one.</b> You signed in with a password set by your parish. You can change it now, or keep it and change it any time later here in My Account.</span></div>`:''}
   <div class="grid g2"><div class="card"><div class="ch"><h3>Change password</h3></div><div class="cb"><form id="pf" novalidate class="fg">
    <div class="f w"><label for="cp">Current password${forced?' (the temporary one)':''}</label><input class="inp" id="cp" type="password" autocomplete="current-password"></div>
    <div class="f w"><label for="np">New password</label><input class="inp" id="np" type="password" autocomplete="new-password"><span class="mini">At least 8 characters with letters and numbers. Do not use your phone number.</span></div>
    <div class="f w"><label for="np2">Confirm new password</label><input class="inp" id="np2" type="password" autocomplete="new-password"></div>
    <div class="f w"><span class="err" id="pe" role="alert" style="display:block"></span><button class="btn p" id="pb" type="submit">Change password</button></div></form></div></div>
   <div class="card"><div class="ch"><h3>Your account</h3></div><div class="cb"><div class="list"><div class="li"><span>Name</span><b>${esc(u.name)}</b></div><div class="li"><span>Sign in with</span><b>${esc(signIn||'—')}</b></div><div class="li"><span>Role</span><b>${esc(u.title||u.roleLabel)}</b></div>${u.role==='station'?`<div class="li"><span>Station</span><b>${esc(u.stationName||'')}</b></div>`:''}<div class="li"><span>Parish</span><b>${esc(DB.load().parish.name||u.organization||'')}</b></div></div>
-  <p class="mini mt">Forgot your password later? ${phoneAcct?'Ask your parish priest or administrator to reset it; they will give you a new temporary password.':'Use “Forgot password?” on the sign-in page.'}</p>${forced?'<button class="btn mt" id="so">Sign out</button>':''}</div></div></div>`;
-  if(forced){$('#so').onclick=()=>Auth.logout().then(()=>location.href='/login')}
+  <p class="mini mt">Forgot your password later? ${phoneAcct?'Ask your parish priest or administrator to reset it; they will give you a new temporary password.':'Use “Forgot password?” on the sign-in page.'}</p>${forced?'<div class="mt" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="kp">Keep my current password</button><button class="btn" id="so">Sign out</button></div><span class="err" id="ke" role="alert" style="display:block"></span>':''}</div></div></div>`;
+  if(forced){$('#so').onclick=()=>Auth.logout().then(()=>location.href='/login');
+   const kp=$('#kp');kp.onclick=async()=>{$('#ke').textContent='';kp.disabled=true;kp.textContent='Please wait…';
+    try{await Api.call('/api/account/keep-password',{});UI.toast('You can change your password any time in My Account');setTimeout(()=>location.replace(u.landing),600)}
+    catch(x){$('#ke').textContent=x.message||'Could not continue. Please try again.';kp.disabled=false;kp.textContent='Keep my current password'}}}
   const pe=$('#pe'),pb=$('#pb');
   $('#pf').onsubmit=async e=>{e.preventDefault();pe.textContent='';
    const cp=$('#cp').value,np=$('#np').value,np2=$('#np2').value;

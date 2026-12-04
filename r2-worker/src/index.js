@@ -6,6 +6,7 @@
  *   POST /api/account/change-password   any signed-in user changes their own password (stations.js)
  *   POST /api/account/keep-password     keep the initial password; it can be changed later (stations.js)
  *   POST /api/platform/*        super admin: approve / reject / request info / suspend / restore, support sessions (platform.js)
+ *   POST /api/join/info, /api/join/apply   PUBLIC station onboarding link (no sign-in; the link key is the credential)
  *   POST /presign-upload        parish documents -> R2 (existing)
  *   POST /presign-download      parish documents <- R2 (existing)
  *   POST /presign-media         parish logo / banner -> R2 (priest / administrator)
@@ -20,13 +21,19 @@ import { verifyIdToken, getDoc } from './firebase.js';
 import { registerParish, ApiError } from './provision.js';
 import { parishAction, impersonate } from './platform.js';
 import { setupParish } from './setup.js';
-import { stationsApi, changePassword, keepPassword } from './stations.js';
+import { stationsApi, changePassword, keepPassword, joinInfo, joinApply, websiteUploadScope } from './stations.js';
 
 /* ---------- CORS: ALLOWED_ORIGIN may list several origins, comma separated ---------- */
+/* Besides the listed origins, the platform's own hosting addresses (Firebase *.web.app / *.firebaseapp.com
+ * preview channels, Vercel *.vercel.app deployments, *.parishyetu.church) and local development are allowed.
+ * Every API call is authorised by a Firebase ID token in the Authorization header (never by cookies), so
+ * CORS is not what protects the API; a too-narrow list only made the app fail with "Cannot reach". */
+const SAFE_ORIGIN = /^(https:\/\/([a-z0-9-]+\.)*(parishyetu\.church|web\.app|firebaseapp\.com|vercel\.app)|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/i;
 function allowedOrigin(env, request) {
   const list = String(env.ALLOWED_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
   const o = request.headers.get('Origin') || '';
-  return list.includes(o) ? o : (list[0] || '');
+  if (list.includes('*') && o) return o;
+  return list.includes(o) || SAFE_ORIGIN.test(o) ? o : (list[0] || '');
 }
 function cors(env, request) {
   return {
@@ -53,7 +60,19 @@ function s3For(env) {
 }
 
 export default {
+  /* Any unexpected failure still answers with JSON and CORS headers. Without them the browser reports a
+   * network error ("Cannot reach the PARISH YETU service") instead of the real problem. */
   async fetch(request, env) {
+    try { return await handle(request, env); }
+    catch (e) {
+      console.error('Unhandled', request.method, new URL(request.url).pathname, e && (e.stack || e.message || String(e)));
+      return json(env, request, 500, { error: 'The PARISH YETU service hit an unexpected problem. If you do not see a success message, nothing was changed; refresh and check.' });
+    }
+  },
+};
+
+async function handle(request, env) {
+  {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, request) });
     const url = new URL(request.url);
 
@@ -67,6 +86,20 @@ export default {
     }
 
     if (request.method !== 'POST') return json(env, request, 405, { error: 'Method not allowed' });
+
+    /* ---------- public: station onboarding link (no account yet) ---------- */
+    const PUBLIC = { '/api/join/info': joinInfo, '/api/join/apply': joinApply };
+    if (PUBLIC[url.pathname]) {
+      let body = {};
+      try { body = await request.json(); } catch (e) { body = {}; }
+      try { return json(env, request, 200, await PUBLIC[url.pathname](env, body)); }
+      catch (e) {
+        if (e instanceof ApiError) return json(env, request, e.status, { error: e.message, code: e.code, field: e.field || '' });
+        console.error(url.pathname, e && e.message);
+        return json(env, request, 500, { error: 'The onboarding service is temporarily unavailable. Please try again in a moment.' });
+      }
+    }
+
     const auth = request.headers.get('Authorization') || '';
     if (!auth.startsWith('Bearer ')) return json(env, request, 401, { error: 'Missing token' });
     const idToken = auth.slice(7);
@@ -119,6 +152,25 @@ export default {
       }
     }
 
+    /* ---------- parish / station website images (logo, banner, gallery) ---------- */
+    if (url.pathname === '/presign-media') {
+      let scope;
+      try { scope = await websiteUploadScope(env, user, body); }
+      catch (e) {
+        if (e instanceof ApiError) return json(env, request, e.status, { error: e.message, code: e.code });
+        return json(env, request, 503, { error: 'Could not verify your account. Try again.' });
+      }
+      const kind = ['banner', 'gallery'].includes(body.kind) ? body.kind : 'logo';
+      const type = String(body.contentType || '');
+      const ext = IMAGE_TYPES[type];
+      const size = Number(body.size || 0);
+      if (!ext) return json(env, request, 400, { error: 'Use a PNG, JPEG or WebP image.' });
+      if (!(size > 0 && size <= 5 * 1024 * 1024)) return json(env, request, 400, { error: 'Images must be smaller than 5 MB.' });
+      const key = 'parishes/' + scope.parishId + '/public/' + (scope.stationId ? 'st-' + scope.stationId + '-' : '') + kind + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+      const signed = await getSignedUrl(s3For(env), new PutObjectCommand({ Bucket: env.R2_BUCKET, Key: key, ContentType: type, ContentLength: size }), { expiresIn: 600 });
+      return json(env, request, 200, { url: signed, key, publicUrl: url.origin + '/media/' + key });
+    }
+
     /* ---------- R2 file services: role, status and parish come from the live profile ---------- */
     let profile;
     try { profile = await getDoc(env, 'users/' + user.sub, idToken); }
@@ -152,20 +204,6 @@ export default {
       return json(env, request, 200, { url: signed });
     }
 
-    /* Parish logo / banner upload: priest and parish administrator only. */
-    if (url.pathname === '/presign-media') {
-      if (!['super', 'priest', 'admin'].includes(role)) return json(env, request, 403, { error: 'Only the parish priest or administrator can change branding.' });
-      const kind = body.kind === 'banner' ? 'banner' : 'logo';
-      const type = String(body.contentType || '');
-      const ext = IMAGE_TYPES[type];
-      const size = Number(body.size || 0);
-      if (!ext) return json(env, request, 400, { error: 'Use a PNG, JPEG or WebP image.' });
-      if (!(size > 0 && size <= 5 * 1024 * 1024)) return json(env, request, 400, { error: 'Images must be smaller than 5 MB.' });
-      const key = 'parishes/' + parishId + '/public/' + kind + '-' + Date.now().toString(36) + '.' + ext;
-      const signed = await getSignedUrl(s3, new PutObjectCommand({ Bucket: env.R2_BUCKET, Key: key, ContentType: type, ContentLength: size }), { expiresIn: 600 });
-      return json(env, request, 200, { url: signed, key, publicUrl: url.origin + '/media/' + key });
-    }
-
     return json(env, request, 404, { error: 'Not found' });
-  },
-};
+  }
+}

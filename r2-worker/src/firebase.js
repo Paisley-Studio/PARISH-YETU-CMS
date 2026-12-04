@@ -33,6 +33,8 @@ export function emulated(env) {
 
 /* ---------- ID token verification ---------- */
 let cachedKeys = null, cachedKeysExpiry = 0;
+const verifyKeys = new Map();
+let signKey = null, signKeyPem = '';
 async function googleJwks() {
   const now = Date.now();
   if (cachedKeys && now < cachedKeysExpiry) return cachedKeys;
@@ -63,8 +65,13 @@ export async function verifyIdToken(idToken, env) {
   if (typeof payload.iat !== 'number' || payload.iat > nowSec + 60) throw new Error('Token issued in the future');
   const jwk = (await googleJwks())[header.kid];
   if (!jwk) throw new Error('Unknown key id');
-  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  // Imported keys are cached per isolate: importing an RSA key on every request costs CPU time.
+  let key = verifyKeys.get(header.kid);
+  if (!key) {
+    key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+    verifyKeys.set(header.kid, key);
+  }
   const ok = await crypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5' }, key, b64urlToBytes(s64), new TextEncoder().encode(h64 + '.' + p64));
   if (!ok) throw new Error('Signature verification failed');
   return payload;
@@ -73,9 +80,13 @@ export async function verifyIdToken(idToken, env) {
 /* ---------- service-account JWT signing ---------- */
 async function signServiceJwt(env, payload) {
   if (!env.FIREBASE_CLIENT_EMAIL || !env.FIREBASE_PRIVATE_KEY) throw new Error('Backend credentials are not configured');
-  const pem = String(env.FIREBASE_PRIVATE_KEY).replace(/-----[^-]+-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
-  const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const pem = String(env.FIREBASE_PRIVATE_KEY).replace(/\\n/g, '').replace(/-----[^-]+-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
+  if (!signKey || signKeyPem !== pem) {
+    const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+    signKey = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    signKeyPem = pem;
+  }
+  const key = signKey;
   const unsigned = strToB64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + strToB64url(JSON.stringify(payload));
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
   return unsigned + '.' + bytesToB64url(sig);
@@ -159,6 +170,14 @@ export async function queryEq(env, collection, field, value, limit) {
   });
   if (!r.ok) throw new Error('Firestore query failed (' + r.status + ')');
   return (await r.json()).filter(x => x.document).map(x => ({ id: x.document.name.split('/').pop(), ...decodeFields(x.document.fields) }));
+}
+
+/* Lists one page of a collection (service account). Returns { docs: [{...fields, id}], next }. */
+export async function listDocs(env, collPath, pageToken) {
+  const r = await fetch(fsBase(env) + '/' + collPath + '?pageSize=300' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''), { headers: { Authorization: 'Bearer ' + await accessToken(env) } });
+  if (!r.ok) throw new Error('Firestore list failed (' + r.status + ')');
+  const j = await r.json();
+  return { docs: (j.documents || []).map(d => ({ ...decodeFields(d.fields), id: d.name.split('/').pop() })), next: j.nextPageToken || '' };
 }
 
 /* Write builders. merge=true only replaces the listed top-level fields. Timestamps are server-side. */

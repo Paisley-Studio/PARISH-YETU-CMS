@@ -13,7 +13,7 @@
  * (bypassing Security Rules), so every check is explicit. Passwords are never stored or logged: an
  * initial / reset password is returned to the administrator once, in the response.
  */
-import { getDoc, commit, setW, deleteW, setClaims, createAuthUser, deleteAuthUser, updateAuthUser, verifyPassword } from './firebase.js';
+import { getDoc, commit, setW, deleteW, setClaims, createAuthUser, deleteAuthUser, updateAuthUser, verifyPassword, queryEq, listDocs } from './firebase.js';
 import { ApiError, claimsFor } from './provision.js';
 import { normalizePhone, phoneAuthEmail, isPhoneAuthEmail, localPhone, passwordProblem, tempPassword } from './phone.js';
 
@@ -23,6 +23,7 @@ export const MODULES = {
   members: ['view', 'create', 'edit', 'export'],
   families: ['view', 'create', 'edit', 'export'],
   cwa: ['view', 'create', 'edit', 'delete', 'export'],
+  cma: ['view', 'create', 'edit', 'delete', 'export'],
   scc: ['view', 'create', 'edit', 'export'],
   catechesis: ['view', 'create', 'edit', 'delete', 'export'],
   ministries: ['view', 'create', 'edit', 'delete', 'export'],
@@ -35,6 +36,8 @@ export const MODULES = {
   assets: ['view', 'create', 'edit', 'delete', 'export'],
   sacraments: ['view', 'create', 'edit'],
   reports: ['view', 'create', 'edit'],
+  team: ['view', 'approve'],     // onboarding applications: see them, approve / reject / give positions
+  website: ['view', 'edit'],     // the station's own public website
 };
 const STATION_STATUS = ['active', 'inactive', 'suspended'];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -152,14 +155,91 @@ function initialPassword(b, e164) {
   return pw;
 }
 
+/* Public station directory (churchDirectory/{pid}/stations/{sid}): only what a visitor or a new member
+ * needs to pick their station and open its website. Never contacts, leaders or the onboarding key. */
+function dirW(pid, s) {
+  return setW('churchDirectory/' + pid + '/stations/' + s.id, { id: s.id, parishId: pid, name: s.name || '', code: s.code || '', location: s.location || '', status: s.status || 'active' }, { merge: true, stamps: ['updatedAt'] });
+}
+
 /* ---------- actions ---------- */
 const A = {};
+
+/* Re-publishes the public directory entry of every station (stations created before it existed). */
+A['station.syncDirectory'] = async (env, c) => {
+  const list = await queryStations(env, c.pid);
+  if (list.length) await commit(env, list.map(s => dirW(c.pid, s)));
+  return { ok: true, count: list.length };
+};
+async function queryStations(env, pid) {
+  const out = [];
+  let token = '';
+  for (let i = 0; i < 10; i++) {
+    const r = await listDocs(env, sPath(pid, '').replace(/\/$/, ''), token);
+    out.push(...r.docs);
+    if (!r.next) break;
+    token = r.next;
+  }
+  return out;
+}
+
+/* The station onboarding link: /join-station?p={parish}&s={station}&k={key}. The key lives only on the
+ * station document (staff and that station's leaders can read it). Rotating it disables old links. */
+A['station.joinLink'] = async (env, c, b) => {
+  const s = await loadStation(env, c.pid, b.stationId || c.stationOnly);
+  if (c.stationOnly && s.id !== c.stationOnly) deny('You can only share the link of your own station.');
+  let key = String(s.joinKey || '');
+  if (!key || b.rotate === true) {
+    key = rnd(24);
+    await commit(env, [setW(sPath(c.pid, s.id), { joinKey: key, joinOpen: true }, { merge: true, stamps: ['updatedAt'] }), audit(c.pid, c.me, (s.joinKey ? 'Renewed' : 'Created') + ' the onboarding link of ' + s.name, s.joinKey ? 'old link disabled' : '')]);
+  }
+  return { ok: true, key, parishId: c.pid, stationId: s.id };
+};
+
+/* Pending applications (role station, status pending) of one station or of the whole parish. */
+A['join.list'] = async (env, c, b) => {
+  const sid = c.stationOnly || String(b.stationId || '');
+  const all = await queryEq(env, 'users', 'parishId', c.pid, 1000);
+  // Station heads cannot read other people's positions through the rules; give them their station's list.
+  const positions = sid ? (await listDocs(env, sPath(c.pid, sid) + '/positions', '')).docs.map(p => ({ id: p.id, title: p.title || '', status: p.status || 'active', holderUid: p.holderUid || '', holderName: p.holderName || '' })) : [];
+  return { ok: true, positions, applicants: all.filter(u => u.role === 'station' && ['pending', 'rejected'].includes(u.status) && (!sid || u.stationId === sid))
+    .map(u => ({ id: u.id, name: u.name, firstName: u.firstName || '', lastName: u.lastName || '', loginPhone: u.loginPhone || '', email: u.email || '', stationId: u.stationId, stationName: u.stationName || '', status: u.status, requestedPositionId: u.requestedPositionId || '', requestedPositionTitle: u.requestedPositionTitle || '', appliedAt: u.appliedAt || '', rejectReason: u.rejectReason || '' })) };
+};
+
+/* Approve an application: activate the account and (optionally) give it positions at its station. */
+A['join.approve'] = async (env, c, b) => {
+  const L = await loadLeader(env, c.pid, b.uid);
+  if (!['pending', 'rejected'].includes(L.status)) bad('uid', L.name + ' is not waiting for approval.');
+  if (c.stationOnly && L.stationId !== c.stationOnly) deny('This applicant belongs to another station.');
+  const s = await loadStation(env, c.pid, L.stationId);
+  const ids = [...new Set((Array.isArray(b.positionIds) ? b.positionIds : []).map(String))];
+  const wanted = await loadPositions(env, c.pid, s.id, ids);
+  const taken = wanted.find(p => p.holderUid && p.holderUid !== L.id);
+  if (taken) bad('positionIds', taken.title + ' is held by ' + (taken.holderName || 'someone else') + '. Vacate it first or choose another position.');
+  const final = wanted.map(p => ({ ...p, holderUid: L.id, holderName: L.name }));
+  const writes = final.map(p => setW(pPath(c.pid, s.id, p.id), { holderUid: L.id, holderName: L.name }, { merge: true, stamps: ['updatedAt'] }));
+  writes.push(setW('users/' + L.id, { status: 'active', rejectReason: '', approvedBy: c.uid, approvedByName: c.me.name || '', ...leaderPatch(L.id, final) }, { merge: true, stamps: ['updatedAt', 'approvedAt'] }));
+  writes.push(audit(c.pid, c.me, 'Approved ' + L.name + ' at ' + s.name, final.map(p => p.title).join(', ') || 'no position yet', L.status));
+  await commit(env, writes);
+  await updateAuthUser(env, L.id, { disableUser: false }).catch(() => {});
+  await setClaims(env, L.id, { ...claimsFor({ ...L, status: 'active' }), stationId: s.id }).catch(() => {});
+  return { ok: true };
+};
+
+A['join.reject'] = async (env, c, b) => {
+  const L = await loadLeader(env, c.pid, b.uid);
+  if (L.status !== 'pending') bad('uid', L.name + ' is not waiting for approval.');
+  if (c.stationOnly && L.stationId !== c.stationOnly) deny('This applicant belongs to another station.');
+  const reason = clean(b.reason, 300);
+  await commit(env, [setW('users/' + L.id, { status: 'rejected', rejectReason: reason }, { merge: true, stamps: ['updatedAt'] }), audit(c.pid, c.me, 'Declined the application of ' + L.name, reason || '—', 'pending')]);
+  await updateAuthUser(env, L.id, { disableUser: true, validSince: Math.floor(Date.now() / 1000) }).catch(() => {});
+  return { ok: true };
+};
 
 A['station.create'] = async (env, c, b) => {
   const f = stationFields(b, true);
   const sid = f.code.toLowerCase();
   const doc = { id: sid, ...f, parishId: c.pid, createdBy: c.me.name || '', createdByUid: c.uid, _c: Date.now() };
-  const res = await commit(env, [setW(sPath(c.pid, sid), doc, { mustNotExist: true, stamps: ['createdAt', 'updatedAt'] }), audit(c.pid, c.me, 'Created station ' + f.name, f.code)]);
+  const res = await commit(env, [setW(sPath(c.pid, sid), doc, { mustNotExist: true, stamps: ['createdAt', 'updatedAt'] }), dirW(c.pid, doc), audit(c.pid, c.me, 'Created station ' + f.name, f.code)]);
   if (!res.ok) bad('code', 'The station code ' + f.code + ' is already used in your parish. Choose another.');
   return { ok: true, station: doc };
 };
@@ -171,7 +251,7 @@ A['station.update'] = async (env, c, b) => {
   const on = Object.keys(f.modules).filter(k => f.modules[k] && !(s.modules && s.modules[k]));
   const note = [on.length ? 'enabled ' + on.join(', ') : '', off.length ? 'disabled ' + off.join(', ') : '', s.status !== f.status ? 'status ' + f.status : ''].filter(Boolean).join('; ');
   // Disabling a module only hides it: historical records stay where they are.
-  await commit(env, [setW(sPath(c.pid, s.id), f, { merge: true, stamps: ['updatedAt'] }), audit(c.pid, c.me, 'Updated station ' + f.name, note || 'details', s.status)]);
+  await commit(env, [setW(sPath(c.pid, s.id), f, { merge: true, stamps: ['updatedAt'] }), dirW(c.pid, { ...s, ...f }), audit(c.pid, c.me, 'Updated station ' + f.name, note || 'details', s.status)]);
   return { ok: true, station: { ...s, ...f } };
 };
 
@@ -335,12 +415,130 @@ A['leader.resetPassword'] = async (env, c, b) => {
   return { ok: true, loginId: L.loginPhone || localPhone(L.phone), password, mustChangePassword: true };
 };
 
+const TEAM_ACTIONS = ['join.list', 'join.approve', 'join.reject', 'station.joinLink'];
+/* A station leader whose positions grant "Station team & onboarding: approve" at an active station. */
+async function stationHead(env, user) {
+  if (user.impersonatedBy) deny('Not available during a support session.');
+  const me = await getDoc(env, 'users/' + user.sub);
+  if (!me || me.status !== 'active' || me.role !== 'station' || me.mustChangePassword === true) return null;
+  const pid = String(me.parishId || ''), sid = String(me.stationId || '');
+  if (!ID.test(pid) || !ID.test(sid)) return null;
+  const [parish, st] = await Promise.all([getDoc(env, 'parishes/' + pid), getDoc(env, sPath(pid, sid))]);
+  if (!parish || (parish.status || 'active') !== 'active' || !st || st.status !== 'active' || !(st.modules && st.modules.team)) return null;
+  if (!((me.perms || {}).team || []).includes('approve')) return null;
+  return { me, pid, parish, stationOnly: sid };
+}
+
 export async function stationsApi(env, user, body) {
-  const fn = A[String((body && body.action) || '')];
+  const action = String((body && body.action) || '');
+  const fn = A[action];
   if (!fn) bad('action', 'Unknown station action.');
-  const c = await parishAdmin(env, user);
+  let c = null;
+  if (TEAM_ACTIONS.includes(action)) {
+    const me = await getDoc(env, 'users/' + user.sub);
+    if (me && me.role === 'station') {
+      c = await stationHead(env, user);
+      if (!c) deny('Only the parish office or a station head with the "Station team & onboarding" permission can do this.');
+    }
+  }
+  if (!c) c = await parishAdmin(env, user);
   c.uid = user.sub;
   return fn(env, c, body || {});
+}
+
+/* ---------- PUBLIC: the station onboarding link ---------- */
+async function joinTarget(env, b) {
+  const pid = String(b.p || ''), sid = String(b.s || ''), key = String(b.k || '');
+  if (!ID.test(pid) || !ID.test(sid) || !/^[a-z0-9]{16,40}$/.test(key)) throw new ApiError(404, 'bad-link', 'This onboarding link is not valid. Ask your station head or parish office for a new one.');
+  const [parish, st] = await Promise.all([getDoc(env, 'parishes/' + pid), getDoc(env, sPath(pid, sid))]);
+  if (!parish || !st || !st.joinKey || st.joinKey !== key || st.joinOpen === false) throw new ApiError(404, 'bad-link', 'This onboarding link is no longer valid. Ask your station head or parish office for the current link.');
+  if ((parish.status || 'active') !== 'active') throw new ApiError(403, 'closed', 'This parish is not accepting new accounts at the moment.');
+  if (st.status !== 'active') throw new ApiError(403, 'closed', st.name + ' is not accepting new accounts at the moment.');
+  return { pid, sid, parish, st };
+}
+async function stationPositions(env, pid, sid) {
+  const r = await listDocs(env, sPath(pid, sid) + '/positions', '');
+  return r.docs.filter(p => (p.status || 'active') === 'active');
+}
+export async function joinInfo(env, b) {
+  const t = await joinTarget(env, b || {});
+  const pos = await stationPositions(env, t.pid, t.sid);
+  return { ok: true, parish: { name: t.parish.name || '', diocese: t.parish.dioceseName || t.parish.diocese || '' },
+    station: { name: t.st.name || '', location: t.st.location || '', code: t.st.code || '' },
+    positions: pos.map(p => ({ id: p.id, title: p.title || '', description: String(p.description || '').slice(0, 200), vacant: !p.holderUid })).sort((a, b2) => a.title.localeCompare(b2.title)) };
+}
+const NAME = /^[\p{L}][\p{L}' .-]{0,59}$/u;
+export async function joinApply(env, b) {
+  b = b || {};
+  const t = await joinTarget(env, b);
+  const first = clean(b.firstName, 60), last = clean(b.lastName, 60);
+  if (!NAME.test(first)) bad('firstName', 'Enter your first name (letters only).');
+  if (!NAME.test(last)) bad('lastName', 'Enter your last name (letters only).');
+  const name = first + ' ' + last;
+  const phone = normalizePhone(b.phone);
+  if (!phone) bad('phone', 'Enter a valid Kenyan mobile number, e.g. 0712345678 or +254712345678.');
+  const email = clean(b.email, 160).toLowerCase();
+  if (email && !EMAIL.test(email)) bad('email', 'Enter a valid email address or leave it empty.');
+  const password = String(b.password || '');
+  const problem = passwordProblem(password, phone);
+  if (problem) bad('password', problem);
+  let pos = null;
+  if (b.positionId) {
+    pos = (await stationPositions(env, t.pid, t.sid)).find(p => p.id === String(b.positionId));
+    if (!pos) bad('positionId', 'That role is no longer available. Choose another or leave it for the station head to assign.');
+  }
+  let uid;
+  try { uid = await createAuthUser(env, { email: phoneAuthEmail(phone), password, displayName: name }); }
+  catch (e) {
+    if (e.authCode === 'EMAIL_EXISTS') throw new ApiError(409, 'already-exists', 'The phone number ' + localPhone(phone) + ' already has a PARISH YETU account or an application waiting for approval. Sign in with it, or ask your station head.', 'phone');
+    if (/WEAK_PASSWORD/.test(e.authCode || '')) bad('password', 'That password is too weak.');
+    throw e;
+  }
+  try {
+    const profile = {
+      name, firstName: first, lastName: last, email, phone, loginPhone: localPhone(phone), role: 'station', status: 'pending',
+      parishId: t.pid, dioceseId: t.parish.dioceseId || '', deanery: t.parish.deanery || '', organization: t.parish.name || '',
+      stationId: t.sid, stationName: t.st.name || '', personId: uid, sccId: '', mustChangePassword: false,
+      positionIds: [], perms: {}, title: 'Applicant' + (pos ? ' · ' + pos.title : ''),
+      requestedPositionId: pos ? pos.id : '', requestedPositionTitle: pos ? pos.title : '', source: 'onboarding-link',
+    };
+    const nid = 'join_' + uid;
+    const res = await commit(env, [
+      setW('users/' + uid, profile, { mustNotExist: true, stamps: ['createdAt', 'updatedAt', 'appliedAt'] }),
+      setW('parishes/' + t.pid + '/notifications/' + nid, { id: nid, type: 'station-join', audience: 'admins', read: false, date: new Date().toISOString().slice(0, 10), text: name + ' applied to join ' + (t.st.name || 'a station') + (pos ? ' as ' + pos.title : ''), link: '/stations#Station Leadership', _c: Date.now() }, { stamps: ['createdAt'] }),
+      audit(t.pid, { name }, 'Onboarding application for ' + (t.st.name || t.sid), (pos ? pos.title : 'no role chosen') + ' · ' + localPhone(phone)),
+    ]);
+    if (!res.ok) throw new Error('The application could not be saved.');
+  } catch (e) { await deleteAuthUser(env, uid); throw e; }
+  return { ok: true, loginId: localPhone(phone), name, station: t.st.name || '', parish: t.parish.name || '' };
+}
+
+/* Who may upload website images, and where: the parish office for the parish site and any station site;
+ * a station leader with "Station website: edit" only for their own station. */
+export async function websiteUploadScope(env, user, body) {
+  const me = await getDoc(env, 'users/' + user.sub);
+  if (!me || me.status !== 'active') deny('Account not active.');
+  const wantStation = String((body && body.stationId) || '');
+  if (wantStation && !ID.test(wantStation)) bad('stationId', 'Unknown station.');
+  if (me.role === 'super') {
+    const pid = String((body && body.parishId) || '');
+    if (!ID.test(pid)) bad('parishId', 'Choose a parish.');
+    return { parishId: pid, stationId: wantStation };
+  }
+  const pid = String(me.parishId || '');
+  if (!ID.test(pid)) deny('No parish assigned.');
+  const parish = await getDoc(env, 'parishes/' + pid);
+  if (!parish || (parish.status || 'active') !== 'active') deny('This parish is not active.');
+  if (['priest', 'admin'].includes(me.role)) {
+    if (wantStation && !(await getDoc(env, sPath(pid, wantStation)))) bad('stationId', 'That station does not exist in your parish.');
+    return { parishId: pid, stationId: wantStation };
+  }
+  if (me.role === 'station' && me.mustChangePassword !== true) {
+    const sid = String(me.stationId || '');
+    const st = ID.test(sid) ? await getDoc(env, sPath(pid, sid)) : null;
+    if (st && st.status === 'active' && st.modules && st.modules.website && ((me.perms || {}).website || []).includes('edit')) return { parishId: pid, stationId: sid };
+  }
+  deny('Only the parish priest, the parish administrator or a station website editor can upload website images.');
 }
 
 /* ---------- any signed-in user: change own password ----------

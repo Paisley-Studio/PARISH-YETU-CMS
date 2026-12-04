@@ -128,6 +128,28 @@ add stations (other worship locations) under **Station Management** (`/stations`
 4. **Station Reports**: leaders submit reports; the priest/administrator approve, return for correction or request
    information (comments and history are kept).
 
+5. **Onboarding link** (per station): *Station Management → Onboarding link* (or, for a station head with
+   *Station team & onboarding: approve*, the station workspace's *Team* tab) gives a link
+   `/join-station?p={parish}&s={station}&k={key}` that only works for that station. A new official chooses a role
+   (or leaves it to the station head), enters first and last name, phone number (their sign-in), optional email and a
+   password, reviews and submits. The account is created **pending** (`POST /api/join/apply`, no sign-in needed; the key
+   is the credential) and cannot reach anything until the station head or the parish office approves it and assigns
+   positions (`join.approve` / `join.reject`). *Renew link* disables the old one.
+6. **CWA and CMA**: both associations are station functionalities (members and meetings), with templates for their
+   officials.
+7. **Station websites**: with the *Station website* functionality, the parish office or a station leader with
+   *Station website: edit* builds the station's own site at `/website?station={id}` (same editor as the parish site,
+   including the photo gallery). It is public at `parishyetu.church/{parish-slug}/{station-code}` and always shows
+   "A station of {parish}". The parish site lists its stations with *Visit website* and *Join this station*.
+
+Members can join a station: `/register?parish={slug}&station={id}` (the station's *Join* button) pre-selects it, and the
+member record carries `stationId`, so station leaders with *Member records* see them. Every member (parish or station)
+can build a **family tree** in *My Family* (father, mother, spouse, children, siblings, grandparents, aunts, uncles,
+cousins, in-laws…); relatives are member records in the member's family, visible to the parish office in *Families →
+View family tree*.
+
+Parish officials added in the one-time setup may sign in with an email **or**, without one, with their phone number.
+
 Leaders sign in at `/login` (or `/admin`) with their phone number (`0712345678`, `+254712345678` ...) and land on `/station`,
 which shows only functionalities that are **enabled for the station and granted to their positions**. `/account` changes
 the password.
@@ -175,6 +197,15 @@ in `POST /api/account/change-password`. Deploy the Worker **and** `firestore.rul
 Use a **dedicated** service account with only the *Cloud Datastore User* and *Firebase Authentication Admin* roles.
 `ALLOWED_ORIGIN` in `wrangler.toml` lists the origins allowed to call the Worker. The R2 bucket's CORS policy must allow
 `PUT` from the same origins for uploads.
+
+**Performance.** Each page loads only the collections it uses (`PAGE_NEEDS` in `js/core.js`); the dashboard, reports and
+settings still load everything. Buttons show a busy animation and ignore repeated clicks while working.
+
+**"Cannot reach the PARISH YETU service".** The browser shows this when the Worker gives no usable answer. The usual
+causes: the app is opened from an address the Worker does not allow (CORS: besides `ALLOWED_ORIGIN`, the Worker
+allows `*.parishyetu.church`, `*.web.app`, `*.firebaseapp.com`, `*.vercel.app` and localhost), the Worker was not
+redeployed after a change (`cd r2-worker && npx wrangler deploy`), or the Worker crashed (it now always answers with
+JSON; see `npx wrangler tail`).
 
 ## Testing
 

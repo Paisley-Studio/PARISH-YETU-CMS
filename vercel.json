@@ -148,6 +148,10 @@
     {
       "source": "/:slug",
       "destination": "/parish-home"
+    },
+    {
+      "source": "/:slug/:station",
+      "destination": "/parish-home"
     }
   ],
   "headers": [

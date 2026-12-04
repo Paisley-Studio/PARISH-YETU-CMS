@@ -306,6 +306,12 @@ table.t tr.click{cursor:pointer}
 @media (prefers-reduced-motion:reduce){
   #cms-load .orbit i,#cms-load .orbit b{animation:none}
 }
+.gal-ed{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.gal-ed figure{border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff;box-shadow:var(--sh)}
+.gal-ed .ph{aspect-ratio:1/1;border-radius:9px;background:var(--grey-t) center/cover no-repeat;margin-bottom:8px}
+.gal-ed .inp{height:34px;font-size:13px}
+.gal-ed .ga{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}.gal-ed .iconbtn{width:32px;height:32px}
+@media (max-width:600px){.gal-ed{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body>
 
 <div id="cms-load" role="status" aria-live="polite" aria-label="Loading">
@@ -339,31 +345,42 @@ table.t tr.click{cursor:pointer}
    Only explicitly public fields live in these documents (Security Rules enforce the field list). */
 const ACC=[['burgundy','#6E1725','Burgundy'],['navy','#182A3A','Navy'],['green','#1E6B4F','Green'],['gold','#8A6D12','Gold'],['purple','#5B3A7A','Purple'],['teal','#0E7490','Teal']];
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Weekdays','Holy days'];
-const SECTIONS=[['about','About the parish'],['mass','Mass times'],['events','Events'],['announcements','Announcements'],['ministries','Ministries and groups'],['outstations','Outstations'],['sermons','Homilies and resources']];
-const LIMITS={massSchedule:60,events:40,announcements:30,sermons:30,ministries:60,outstations:60};
-const pid=Ctx.parishId,pa=DB.load().parish,manage=Site.canManage();
+const SECTIONS=[['about','About'],['mass','Mass times'],['events','Events'],['announcements','Announcements'],['gallery','Photo gallery'],['ministries','Ministries and groups'],['outstations','Outstations / stations'],['sermons','Homilies and resources']];
+const LIMITS={massSchedule:60,events:40,announcements:30,sermons:30,ministries:60,outstations:60,gallery:24};
+const pid=Ctx.parishId,pa=DB.load().parish,me=Auth.user();
+/* Station mode: /website?station={id} builds that station's own website (parish office, or a station leader
+   with "Station website: edit"). A station leader always edits their own station. */
+const SID=me.role==='station'?(me.stationId||''):(new URLSearchParams(location.search).get('station')||'').replace(/[^A-Za-z0-9_-]/g,'');
+let ST=null;
+const manage=SID?(Site.canManage()||(me.role==='station'&&Station.can('website','edit'))):Site.canManage();
+const base=()=>SID?'parishes/'+pid+'/stations/'+SID+'/public/':'parishes/'+pid+'/public/';
+const stCode=()=>String((ST&&ST.code)||SID).toLowerCase();
+const siteUrl=()=>Site.slug()?Site.url()+(SID?'/'+stCode():''):'';
+const siteOpen=preview=>Site.slug()?Site.openHref(Site.slug()).replace(/\/?$/,'')+(SID?'/'+stCode():'')+(preview?'?preview=1':''):'';
 let D=null,live=null,dirty=false;
 
 const https=v=>{v=String(v||'').trim();if(!v)return '';if(!/^https?:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return u.protocol==='https:'||u.protocol==='http:'?u.toString().replace(/^http:/,'https:'):''}catch(e){return null}};
 const clip=(s,n)=>String(s==null?'':s).slice(0,n);
-const blank=()=>({published:false,displayName:pa.name||'',motto:pa.motto||'',welcome:'Welcome to '+(pa.name||'our parish'),about:'',patron:pa.patron||'',accent:'burgundy',logoUrl:'',bannerUrl:'',contact:{phone:pa.phone||'',email:pa.email||'',address:pa.address||'',location:[pa.town,pa.county,pa.country].filter(Boolean).join(', '),officeHours:'',mapUrl:''},social:{website:'',facebook:'',youtube:'',instagram:'',x:'',whatsapp:''},priest:{name:pa.priest||'',title:'Parish Priest',show:!!pa.priest},massSchedule:[],outstations:[],events:[],announcements:[],ministries:[],sermons:[],sections:{}});
-const norm=d=>{const b=blank();d=d||{};return {...b,...d,contact:{...b.contact,...(d.contact||{})},social:{...b.social,...(d.social||{})},priest:{...b.priest,...(d.priest||{})},sections:{...(d.sections||{})}}};
+const blank=()=>SID&&ST?({published:false,displayName:ST.name||'',stationName:ST.name||'',parishName:pa.name||'',motto:'',welcome:'Welcome to '+(ST.name||'our station'),about:'',patron:'',accent:'burgundy',logoUrl:'',bannerUrl:'',contact:{phone:ST.phone||'',email:ST.email||'',address:'',location:ST.location||'',officeHours:'',mapUrl:''},social:{website:'',facebook:'',youtube:'',instagram:'',x:'',whatsapp:''},priest:{name:'',title:'Station Chairperson',show:false},massSchedule:[],outstations:[],events:[],announcements:[],ministries:[],sermons:[],gallery:[],sections:{}})
+ :({published:false,displayName:pa.name||'',motto:pa.motto||'',welcome:'Welcome to '+(pa.name||'our parish'),about:'',patron:pa.patron||'',accent:'burgundy',logoUrl:'',bannerUrl:'',contact:{phone:pa.phone||'',email:pa.email||'',address:pa.address||'',location:[pa.town,pa.county,pa.country].filter(Boolean).join(', '),officeHours:'',mapUrl:''},social:{website:'',facebook:'',youtube:'',instagram:'',x:'',whatsapp:''},priest:{name:pa.priest||'',title:'Parish Priest',show:!!pa.priest},massSchedule:[],outstations:[],events:[],announcements:[],ministries:[],sermons:[],gallery:[],sections:{}});
+const norm=d=>{const b=blank();d=d||{};const o={...b,...d,contact:{...b.contact,...(d.contact||{})},social:{...b.social,...(d.social||{})},priest:{...b.priest,...(d.priest||{})},sections:{...(d.sections||{})},gallery:Array.isArray(d.gallery)?d.gallery:[]};if(SID&&ST){o.stationName=ST.name||'';o.parishName=pa.name||''}return o};
 const mark=()=>{dirty=true;const s=$('#wstate');if(s){s.textContent='Unsaved changes';s.className='bd y'}};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 
 /* ---------- header: link, status and actions ---------- */
 function head(host){
  const st=Site.status(Object.assign({},pa,{websitePublished:!!(live&&live.published)}));
- host.insertAdjacentHTML('beforeend',`${Site.card({title:Auth.user().role==='parishioner'?'My Parish Website':'Parish Website',manage:false})}
- ${pa.verificationStatus==='pending'?`<div class="alert mt">${ic('shield')}<span><b>Awaiting verification.</b> PARISH YETU verifies new parishes before their websites become public. You can prepare and preview your website now; it goes live automatically once the parish is verified and the website is published.</span></div>`:''}`);
+ if(SID){const u2=siteUrl();host.insertAdjacentHTML('beforeend',`<div class="card sitecard"><div class="cb"><div class="sc-row"><span class="sc-ic">${ic('globe')}</span><div class="sc-tx"><small>${esc(ST.name)} · station website</small>${u2?`<a class="sc-url" href="${esc(siteOpen())}" target="_blank" rel="noopener">${esc(u2.replace(/^https?:\/\//,''))}</a>`:'<span class="mini">The parish has no web address yet.</span>'}<span class="mini">A station of ${esc(pa.name)}. The parish name is shown on every page of the station website.</span></div><div class="sc-act">${u2?`<a class="btn sm p" href="${esc(siteOpen())}" target="_blank" rel="noopener">${ic('ext')}Open</a><button class="btn sm" id="stcopy">${ic('copy')}Copy</button>`:''}${me.role!=='station'?`<a class="btn sm" href="/website">${ic('globe')}Parish website</a>`:''}</div></div></div></div>`);const c=$('#stcopy',host);if(c)c.onclick=()=>navigator.clipboard.writeText(u2).then(()=>UI.toast('Website link copied'))}
+ else host.insertAdjacentHTML('beforeend',`${Site.card({title:Auth.user().role==='parishioner'?'My Parish Website':'Parish Website',manage:false})}
+ ${!SID&&pa.verificationStatus==='pending'?`<div class="alert mt">${ic('shield')}<span><b>Awaiting verification.</b> PARISH YETU verifies new parishes before their websites become public. You can prepare and preview your website now; it goes live automatically once the parish is verified and the website is published.</span></div>`:''}`);
  Site.bind(host);
- if(!manage){host.insertAdjacentHTML('beforeend',`<div class="card mt"><div class="cb"><b>About this page</b><p class="mini" style="margin-top:6px">This is the public website of ${esc(pa.name)}. Share the link with family and friends. Only the parish priest or parish administrator can change the website content.</p></div></div>`);return false}
+ if(!manage){host.insertAdjacentHTML('beforeend',`<div class="card mt"><div class="cb"><b>About this page</b><p class="mini" style="margin-top:6px">This is the public website of ${esc(SID?ST.name:pa.name)}. Share the link with family and friends. Only ${SID?'the parish office or the station website editor':'the parish priest or parish administrator'} can change the website content.</p></div></div>`);return false}
  host.insertAdjacentHTML('beforeend',`<div class="card mt"><div class="cb flex wrap" style="gap:10px;align-items:center"><span class="bd ${st.cls}" id="lstate">${esc(st.label)}</span><span class="bd" id="wstate">All changes saved</span><span class="sp"></span>
   <button class="btn" id="bsave">${ic('check')}Save draft</button><button class="btn" id="bprev">${ic('ext')}Preview</button>
   ${live&&live.published?`<button class="btn d" id="bunpub">Unpublish</button>`:''}<button class="btn p" id="bpub">${ic('up')}Publish website</button></div></div>`);
- $('#bsave').onclick=()=>save().then(ok=>ok&&UI.toast('Draft saved'));
- $('#bprev').onclick=async()=>{const w=window.open('about:blank','_blank');if(await save()){w.location=Site.openHref(Site.slug(),true)}else w.close()};
- $('#bpub').onclick=()=>UI.confirm({title:'Publish website',msg:'Publish the current draft to '+Site.display()+'? Visitors will see these changes'+(pa.verificationStatus==='pending'?' once the parish has been verified.':' immediately.'),ok:'Publish'},publish);
+ $('#bsave').onclick=()=>UI.press($('#bsave'),()=>save().then(ok=>ok&&UI.toast('Draft saved')));
+ $('#bprev').onclick=async()=>{const w=window.open('about:blank','_blank');if(await save()){w.location=siteOpen(true)}else w.close()};
+ $('#bpub').onclick=()=>UI.confirm({title:'Publish website',msg:'Publish the current draft to '+siteUrl().replace(/^https?:\/\//,'')+'? Visitors will see these changes'+(pa.verificationStatus==='pending'?' once the parish has been verified.':' immediately.'),ok:'Publish'},publish);
  const u=$('#bunpub');if(u)u.onclick=()=>UI.confirm({title:'Unpublish website',msg:'Take the public website offline? Visitors will see a "being prepared" page until you publish again.',ok:'Unpublish',danger:true},unpublish);
  return true;
 }
@@ -398,10 +415,10 @@ function importer(title,items,toRow,key,draw){
 /* ---------- sections ---------- */
 function identity(p){
  p.innerHTML=`<div class="grid g2"><div class="card"><div class="ch"><h3>Name and welcome</h3></div><div class="cb"><div class="fg">
-  ${fld('displayName','Name shown on the website',{w:1,max:160,hint:'Usually the official parish name.'})}
-  ${fld('motto','Parish motto',{w:1,max:140})}
-  ${fld('welcome','Welcome headline',{w:1,max:160,ph:'Welcome to St. Mary\'s Parish'})}
-  ${fld('about','About the parish',{type:'textarea',w:1,max:3000,ph:'History, community life, what visitors can expect…'})}
+  ${fld('displayName','Name shown on the website',{w:1,max:160,hint:SID?'The station name. "A station of '+pa.name+'" is always shown with it.':'Usually the official parish name.'})}
+  ${fld('motto',SID?'Station motto':'Parish motto',{w:1,max:140})}
+  ${fld('welcome','Welcome headline',{w:1,max:160,ph:SID?'Welcome to St. Peter\'s Station':'Welcome to St. Mary\'s Parish'})}
+  ${fld('about',SID?'About the station':'About the parish',{type:'textarea',w:1,max:3000,ph:'History, community life, what visitors can expect…'})}
   ${fld('patron','Patron saint',{max:120})}
  </div></div></div>
  <div class="grid" style="gap:18px"><div class="card"><div class="ch"><h3>Logo and banner</h3></div><div class="cb">
@@ -409,11 +426,11 @@ function identity(p){
   <div class="mt"><div id="bp" style="height:110px;border:1px solid var(--line);border-radius:12px;background:var(--bur) center/cover no-repeat"></div><input type="file" id="bf" accept="image/png,image/jpeg,image/webp" hidden><div class="flex mt" style="gap:8px"><button class="btn sm" id="bb">${ic('up')}Upload banner</button><button class="btn sm" id="bx">Remove</button></div><div class="mini" style="margin-top:6px">Wide photo of the church, at least 1600px across. Without a banner the colour theme is used.</div></div>
  </div></div>
  <div class="card"><div class="ch"><h3>Colour theme</h3></div><div class="cb"><div class="flex wrap" style="gap:10px" role="radiogroup" aria-label="Colour theme">${ACC.map(a=>`<button class="btn sm" role="radio" aria-checked="${D.accent===a[0]}" data-acc="${a[0]}" style="${D.accent===a[0]?'border-color:'+a[1]+';box-shadow:0 0 0 3px '+a[1]+'33':''}"><i style="width:14px;height:14px;border-radius:50%;background:${a[1]};display:inline-block"></i>${a[2]}</button>`).join('')}</div><p class="mini" style="margin-top:8px">Themes are fixed palettes so every parish site stays readable and accessible.</p></div></div>
- <div class="card"><div class="ch"><h3>Parish priest</h3></div><div class="cb"><div class="fg">${fld('priest.name','Name',{max:120})}${fld('priest.title','Title',{max:80})}${fld('priest.show','Show the parish priest on the website',{type:'check',w:1})}</div></div></div></div></div>`;
+ <div class="card"><div class="ch"><h3>${SID?'Station leader':'Parish priest'}</h3></div><div class="cb"><div class="fg">${fld('priest.name','Name',{max:120})}${fld('priest.title','Title',{max:80})}${fld('priest.show',SID?'Show the station leader on the website':'Show the parish priest on the website',{type:'check',w:1})}</div></div></div></div></div>`;
  bind(p);
  const img=(el,u,logo)=>{if(logo)el.innerHTML=u?`<img src="${esc(u)}" alt="Logo" style="width:100%;height:100%;object-fit:contain">`:CROSS(30);else el.style.backgroundImage=u?`url('${String(u).replace(/'/g,'%27')}')`:'none'};
  img($('#lp',p),D.logoUrl,1);img($('#bp',p),D.bannerUrl,0);
- const up=(btn,input,kind,key,el,logo)=>{btn.onclick=()=>input.click();input.onchange=async()=>{const f=input.files[0];if(!f)return;btn.disabled=true;const t=btn.innerHTML;btn.textContent='Uploading…';try{D[key]=await Site.uploadImage(f,kind);img(el,D[key],logo);mark();UI.toast((logo?'Logo':'Banner')+' uploaded — save or publish to keep it')}catch(e){UI.toast(e.message,'err')}finally{btn.disabled=false;btn.innerHTML=t;input.value=''}}};
+ const up=(btn,input,kind,key,el,logo)=>{btn.onclick=()=>input.click();input.onchange=async()=>{const f=input.files[0];if(!f)return;UI.busy(btn,true);try{D[key]=await Site.uploadImage(f,kind,pid,SID);img(el,D[key],logo);mark();UI.toast((logo?'Logo':'Banner')+' uploaded — save or publish to keep it')}catch(e){UI.toast(e.message,'err')}finally{UI.busy(btn,false);input.value=''}}};
  up($('#lb',p),$('#lf',p),'logo','logoUrl',$('#lp',p),1);up($('#bb',p),$('#bf',p),'banner','bannerUrl',$('#bp',p),0);
  $('#lx',p).onclick=()=>{D.logoUrl='';img($('#lp',p),'',1);mark()};$('#bx',p).onclick=()=>{D.bannerUrl='';img($('#bp',p),'',0);mark()};
  $$('[data-acc]',p).forEach(b=>b.onclick=()=>{D.accent=b.dataset.acc;mark();identity(p)});
@@ -434,6 +451,18 @@ function life(p){
  rows($('#mi',p),'ministries',[{k:'name',label:'Name',max:120},{k:'description',label:'Short description',max:300}],{add:'Add ministry',importLabel:'Import ministries',importFn:draw=>importer('Import ministries',DB.c('ministries').map(m=>({label:m.name,sub:m.category||'',src:m})),m=>({name:clip(m.name,120),description:''}),'ministries',draw)});
  rows($('#os',p),'outstations',[{k:'name',label:'Name',max:120},{k:'location',label:'Location',max:160}],{add:'Add outstation',importLabel:'Import from parish profile',importFn:draw=>importer('Import outstations',(pa.outstations||[]).map(o=>({label:typeof o==='string'?o:o.name,src:o})),o=>({name:clip(typeof o==='string'?o:o.name,120),location:''}),'outstations',draw)});
 }
+/* Photo gallery: shown 4 per row on the website (2 on phones), small, uniform and tappable. */
+function gallery(p){
+ const L=()=>D.gallery||(D.gallery=[]);
+ const draw=()=>{p.innerHTML=`<div class="card"><div class="ch"><div><h3>Photo gallery</h3><small>Up to ${LIMITS.gallery} photos · shown four per row on the website · ${L().length} added</small></div><div><input type="file" id="gf" accept="image/png,image/jpeg,image/webp" multiple hidden><button class="btn p" id="gb">${ic('up')}Add photos</button></div></div><div class="cb">
+  ${L().length?`<div class="gal-ed">${L().map((g,i)=>`<figure><div class="ph" style="background-image:url('${esc(g.url).replace(/'/g,'%27')}')"></div><input class="inp" data-cap="${i}" maxlength="120" placeholder="Caption (optional)" value="${esc(g.caption||'')}"><div class="ga"><button class="iconbtn" data-mv="${i}" data-d="-1" aria-label="Move earlier" ${i?'':'disabled'}>‹</button><button class="iconbtn" data-mv="${i}" data-d="1" aria-label="Move later" ${i<L().length-1?'':'disabled'}>›</button><button class="iconbtn" data-rm="${i}" aria-label="Remove photo">${ic('trash')}</button></div></figure>`).join('')}</div>`:`<div class="empty"><b>No photos yet</b>Add photos of the church, celebrations and community life. Square or landscape photos work best.</div>`}</div></div>`;
+  const gb=$('#gb',p),gf=$('#gf',p);gb.onclick=()=>gf.click();
+  gf.onchange=()=>UI.press(gb,async()=>{const files=[...gf.files].slice(0,LIMITS.gallery-L().length);if(!files.length){UI.toast('The gallery is full ('+LIMITS.gallery+' photos)','err');return}let n=0;for(const f of files){try{L().push({url:await Site.uploadImage(f,'gallery',pid,SID),caption:''});n++}catch(e){UI.toast(f.name+': '+e.message,'err')}}gf.value='';if(n){mark();UI.toast(n+' photo'+(n>1?'s':'')+' added — save or publish to keep them')}draw()});
+  $$('[data-cap]',p).forEach(i=>i.oninput=()=>{L()[+i.dataset.cap].caption=i.value;mark()});
+  $$('[data-rm]',p).forEach(b=>b.onclick=()=>{L().splice(+b.dataset.rm,1);mark();draw()});
+  $$('[data-mv]',p).forEach(b=>b.onclick=()=>{const i=+b.dataset.mv,j=i+(+b.dataset.d),a=L();[a[i],a[j]]=[a[j],a[i]];mark();draw()});
+ };draw();
+}
 function contact(p){
  p.innerHTML=`<div class="alert" style="margin-bottom:14px">${ic('lock')}<span>Only what you enter here is public. Internal staff numbers, notes and records in the parish profile are never shown on the website.</span></div>
  <div class="grid g2"><div class="card"><div class="ch"><h3>Public contact details</h3></div><div class="cb"><div class="fg">${fld('contact.phone','Telephone',{type:'tel',max:24})}${fld('contact.email','Email',{type:'email',max:160})}${fld('contact.address','Address',{w:1,max:240})}${fld('contact.location','Town / area',{w:1,max:160})}${fld('contact.officeHours','Office hours',{w:1,max:160,ph:'Mon–Fri 8:00 AM – 5:00 PM'})}${fld('contact.mapUrl','Map link (https)',{w:1,max:300,ph:'https://maps.google.com/…'})}</div></div></div>
@@ -450,21 +479,28 @@ function clean(){
  out.contact.mapUrl=https(out.contact.mapUrl);if(out.contact.mapUrl===null)throw new Error('The map link is not a valid web address.');
  for(const k of Object.keys(out.social)){const u=https(out.social[k]);if(u===null)throw new Error('The '+k+' link is not a valid web address.');out.social[k]=u}
  out.sermons.forEach(s=>{const u=https(s.url);if(u===null)throw new Error('A resource link is not a valid web address.');s.url=u});
- Object.keys(LIMITS).forEach(k=>{out[k]=(out[k]||[]).filter(r=>Object.values(r).some(v=>String(v||'').trim())).slice(0,LIMITS[k])});
+ out.gallery=(out.gallery||[]).map(g=>({url:https(g&&g.url)||'',caption:clip(g&&g.caption,120)})).filter(g=>g.url).slice(0,LIMITS.gallery);
+ Object.keys(LIMITS).filter(k=>k!=='gallery').forEach(k=>{out[k]=(out[k]||[]).filter(r=>Object.values(r).some(v=>String(v||'').trim())).slice(0,LIMITS[k])});
  if(!ACC.some(a=>a[0]===out.accent))out.accent='burgundy';
- out.displayName=clip(out.displayName,160)||pa.name;
+ out.displayName=clip(out.displayName,160)||(SID?ST.name:pa.name);
+ if(!SID){delete out.stationName;delete out.parishName}
  delete out.published;delete out.publishedAt;
  out.updatedBy=Auth.user().id;
  return out;
 }
 async function save(){
  let d;try{d=clean()}catch(e){UI.toast(e.message,'err');return false}
- try{await FB.db.doc('parishes/'+pid+'/public/draft').set({...d,updatedAt:ts()});dirty=false;const s=$('#wstate');if(s){s.textContent='All changes saved';s.className='bd g'}return true}
+ try{await FB.db.doc(base()+'draft').set({...d,updatedAt:ts()});dirty=false;const s=$('#wstate');if(s){s.textContent='All changes saved';s.className='bd g'}return true}
  catch(e){UI.toast(e.code==='permission-denied'?'You do not have permission to change the website.':'Could not save: '+e.message,'err');return false}
 }
 async function publish(){
  if(!(await save()))return;
  const d=clean();
+ if(SID){try{
+  await FB.db.doc(base()+'site').set({...d,published:true,publishedAt:ts(),updatedAt:ts()});
+  await FB.db.doc('churchDirectory/'+pid+'/stations/'+SID).update({websitePublished:true,updatedAt:ts()}).catch(e=>console.warn('Directory flag not updated',e));
+  UI.toast(ST.name+' website is live');setTimeout(()=>location.reload(),900);
+ }catch(e){UI.toast('Could not publish: '+e.message,'err')}return}
  try{
   const b=FB.db.batch();
   b.set(FB.db.doc('parishes/'+pid+'/public/site'),{...d,published:true,publishedAt:ts(),updatedAt:ts()});
@@ -478,6 +514,7 @@ async function publish(){
  }catch(e){UI.toast('Could not publish: '+e.message,'err')}
 }
 async function unpublish(){
+ if(SID){try{await FB.db.doc(base()+'site').set({published:false,updatedAt:ts()},{merge:true});await FB.db.doc('churchDirectory/'+pid+'/stations/'+SID).update({websitePublished:false,updatedAt:ts()}).catch(()=>{});UI.toast('Website taken offline');setTimeout(()=>location.reload(),900)}catch(e){UI.toast('Could not unpublish: '+e.message,'err')}return}
  try{
   const b=FB.db.batch();
   b.set(FB.db.doc('parishes/'+pid+'/public/site'),{published:false,updatedAt:ts()},{merge:true});
@@ -488,20 +525,23 @@ async function unpublish(){
  }catch(e){UI.toast('Could not unpublish: '+e.message,'err')}
 }
 
-App.start({file:'/website',mod:['dash','portal'],crumb:'Parish Website',group:'Overview',
- title:u=>u.role==='parishioner'?'My Parish Website':'Parish Profile & Website',
- subtitle:u=>u.role==='parishioner'?'The public website of your parish.':'Your parish\'s public homepage on PARISH YETU — branding, Mass times, events and contacts.',
+App.start({file:'/website',mod:['dash','portal','station'],crumb:SID?'Station Website':'Parish Website',group:'Overview',
+ title:u=>SID?'Station Website':u.role==='parishioner'?'My Parish Website':'Parish Profile & Website',
+ subtitle:u=>SID?'The station\'s own public website, shown as a station of '+(pa.name||'the parish')+'.':u.role==='parishioner'?'The public website of your parish.':'Your parish\'s public homepage on PARISH YETU — branding, Mass times, events and contacts.',
  render:async host=>{
   try{
    if(!pid){host.innerHTML='<div class="alert">Enter a parish first to manage its website.</div>';return}
+   if(me.role==='station'&&!SID){host.innerHTML='<div class="alert">Your account is not linked to a station.</div>';return}
+   if(SID){ST=me.role==='station'?Station.doc():await FB.db.doc('parishes/'+pid+'/stations/'+SID).get().then(x=>x.exists?{...x.data(),id:x.id}:null).catch(()=>null);
+    if(!ST){host.innerHTML='<div class="alert">That station could not be found.</div>';return}}
    host.innerHTML='<div id="wh"></div><div id="wb" class="mt"></div>';
    if(manage){
-    const [dr,lv]=await Promise.all([FB.db.doc('parishes/'+pid+'/public/draft').get(),FB.db.doc('parishes/'+pid+'/public/site').get()]);
+    const [dr,lv]=await Promise.all([FB.db.doc(base()+'draft').get(),FB.db.doc(base()+'site').get()]);
     live=lv.exists?lv.data():null;D=norm(dr.exists?dr.data():live);
    }
    if(!head($('#wh')))return;
    if(!Site.slug()){$('#wb').innerHTML='<div class="alert">A web address has not been assigned yet. Contact the PARISH YETU platform administrator.</div>';return}
-   UI.tabs($('#wb'),[{label:'Identity and branding',render:identity},{label:'Mass and resources',render:liturgy},{label:'Events and parish life',render:life},{label:'Contact and visibility',render:contact}]);
+   UI.tabs($('#wb'),[{label:'Identity and branding',render:identity},{label:'Mass and resources',render:liturgy},{label:SID?'Events and station life':'Events and parish life',render:life},{label:'Photo gallery',render:gallery},{label:'Contact and visibility',render:contact}]);
   }catch(e){host.innerHTML=`<div class="alert red">The website settings could not be loaded: ${esc(e.message)}</div>`}
   finally{setTimeout(function(){ if(window.PageLoader) PageLoader.done(); },60)}
  }});
@@ -520,7 +560,7 @@ App.start({file:'/website',mod:['dash','portal'],crumb:'Parish Website',group:'O
   function finish(){
     if(cleared) return;
     cleared = true;
-    var wait = Math.max(0, 600 - (Date.now() - start));
+    var wait = 0;
     setTimeout(function(){
       if(!el.parentNode) return;
       el.classList.add('hide');

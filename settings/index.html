@@ -392,7 +392,7 @@ App.start({file:'/settings',mod:'settings',crumb:'Settings',group:'System',title
   function finish(){
     if(cleared) return;
     cleared = true;
-    var wait = Math.max(0, 600 - (Date.now() - start));
+    var wait = 0;
     setTimeout(function(){
       if(!el.parentNode) return;
       el.classList.add('hide');

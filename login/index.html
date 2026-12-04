@@ -176,7 +176,7 @@ body{background:var(--ivory)}
 
   const n = sessionStorage.getItem('parishos.notice');
   if (n) { sessionStorage.removeItem('parishos.notice'); show(n, true); }
-  if (Boot.notice === 'suspended') show(AUTH_MSG['parishos/suspended']);
+  if (['suspended', 'pending', 'rejected'].includes(Boot.notice)) show(AUTH_MSG['parishos/' + Boot.notice]);
   /* An account without a profile is either a member who has not finished joining, or a parish
      administrator whose church registration was interrupted: send each to the right place. */
   const finishPath = async () => {
@@ -256,7 +256,7 @@ body{background:var(--ivory)}
   function finish(){
     if(cleared) return;
     cleared = true;
-    var wait = Math.max(0, 600 - (Date.now() - start));
+    var wait = 0;
     setTimeout(function(){
       if(!el.parentNode) return;
       el.classList.add('hide');

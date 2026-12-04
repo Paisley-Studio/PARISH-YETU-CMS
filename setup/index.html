@@ -92,7 +92,7 @@ table{width:100%;border-collapse:collapse;margin:10px 0}td,th{text-align:left;pa
   <section id="v4" class="hide">
    <h2>Setup complete</h2>
    <p class="lead">These officials can now sign in at <b><span id="adm"></span></b> with the email and password you set. This setup cannot be run again; later changes go through Settings → Users.</p>
-   <table><thead><tr><th>Name</th><th>Office</th><th>Email</th></tr></thead><tbody id="done"></tbody></table>
+   <table><thead><tr><th>Name</th><th>Office</th><th>Signs in with</th></tr></thead><tbody id="done"></tbody></table>
    <div class="row"><span></span><a class="btn p" href="/dashboard">Go to dashboard</a></div>
   </section>
  </div>
@@ -211,8 +211,8 @@ function addOff(role,title){
   <div class="fl"><label>Role (what they can access)</label><select class="inp" data-k="role">${ROLES.map(([v,l])=>`<option value="${v}" ${v===role?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="fl"><label>Office / title shown</label><input class="inp" data-k="title" maxlength="80" placeholder="e.g. Head of Catechesis" value="${h(title)}"></div>
   <div class="fl"><label>Full name</label><input class="inp" data-k="name" maxlength="120" autocomplete="off"></div>
-  <div class="fl"><label>Phone (optional)</label><input class="inp" data-k="phone" maxlength="24" inputmode="tel" autocomplete="off"></div>
-  <div class="fl"><label>Email (their sign-in)</label><input class="inp" data-k="email" type="email" maxlength="160" autocomplete="off"></div>
+  <div class="fl"><label>Phone number</label><input class="inp" data-k="phone" maxlength="24" inputmode="tel" autocomplete="off" placeholder="0712345678"></div>
+  <div class="fl"><label>Email (optional)</label><input class="inp" data-k="email" type="email" maxlength="160" autocomplete="off" placeholder="Leave empty to sign in with the phone number"></div>
   <div class="fl"><label>Password (min. 8 characters)</label><input class="inp" data-k="password" type="password" maxlength="128" autocomplete="new-password"></div>
  </div>`;
  const sel=el.querySelector('[data-k=role]'),tt=el.querySelector('[data-k=title]');
@@ -225,10 +225,11 @@ async function finish(){
  if(!rows.length)return say('Add at least one official.');
  for(const o of rows){
   if(o.name.length<3)return say('Enter the full name of every official.');
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(o.email))return say('Enter a valid email for '+o.name+'.');
+  if(o.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(o.email))return say('Enter a valid email for '+o.name+', or leave it empty.');
+  if(!o.email&&!Phone.norm(o.phone))return say('Enter a valid mobile number for '+o.name+' (e.g. 0712345678). Without an email, the phone number is their sign-in.');
   if(o.password.length<8)return say('The password for '+o.name+' must be at least 8 characters.');
  }
- const em=rows.map(o=>o.email.toLowerCase());if(new Set(em).size!==em.length)return say('Each official needs a different email.');
+ const em=rows.map(o=>o.email?o.email.toLowerCase():'tel:'+Phone.norm(o.phone));if(new Set(em).size!==em.length)return say('Each official needs a different email or phone number.');
  if(rows.filter(o=>o.role==='priest').length>1)return say('Only one Parish Priest can be added.');
  const b=q('#go3');busy(b,true,'Creating accounts…');
  try{
@@ -238,7 +239,7 @@ async function finish(){
   if(!r.ok)return say(j.error||('Setup failed ('+r.status+'). Nothing was saved.'));
   P.setupComplete=true;
   q('#adm').textContent=location.host+'/admin';
-  q('#done').innerHTML=(j.officials||[]).map(o=>`<tr><td>${h(o.name)}</td><td>${h(o.title)}</td><td>${h(o.email)}</td></tr>`).join('');
+  q('#done').innerHTML=(j.officials||[]).map(o=>`<tr><td>${h(o.name)}</td><td>${h(o.title)}</td><td>${h(o.email||((o.loginPhone||'')+' (phone sign-in)'))}</td></tr>`).join('');
   qa('#offs input[type=password]').forEach(x=>x.value='');
   step(4);say('All officials were created. They can sign in now.','ok');
  }catch(e){console.error(e);say('Could not reach the setup service. Check your connection; nothing was saved.')}

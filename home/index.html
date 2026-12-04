@@ -767,7 +767,7 @@ footer.f a:hover{color:var(--gold)}
   var start = Date.now(), cleared = false;
   function finish(){
     if(cleared) return; cleared = true;
-    var wait = Math.max(0, 450 - (Date.now() - start));
+    var wait = 0;
     setTimeout(function(){
       if(!el.parentNode) return;
       el.classList.add('hide');

@@ -322,6 +322,7 @@ table.t tr.click{cursor:pointer}
 <script defer src="/js/firebase-config.js"></script>
 <script defer src="/js/firebase-init.js"></script>
 <script defer src="/js/core.js"></script>
+<script defer src="/js/family-tree.js"></script>
 
 <script defer>
 (function(){
@@ -350,7 +351,7 @@ App.start({file:'/families',mod:'families',crumb:'Families',group:'People',title
    defaults:()=>({outstation:'Main Church',status:'Active'}),make:n=>{n.lastActivity=TODAY();n.headId=''},
    filters:[{key:'outstation',label:'All outstations',options:DB.load().parish.outstations},{key:'status',label:'All statuses',options:['Active','Inactive']}],
    cols:[{key:'name',label:'Family',render:f=>`<div class="cell">${UI.av(f.name,'b')}<div>${esc(f.name)}<small>${esc(f.address||'')}</small></div></div>`},{key:'m',label:'Members',val:f=>members(f).length,render:f=>`<b>${members(f).length}</b>`},{key:'sccId',label:'SCC',val:f=>Stats.sccName(f.sccId),render:f=>esc(Stats.sccName(f.sccId))},{key:'outstation',label:'Outstation'},{key:'p',label:'Parish',sort:false,render:()=>esc(DB.load().parish.name)},{key:'status',label:'Status',render:f=>UI.bd(f.status)},{key:'lastActivity',label:'Last activity',render:f=>ago(f.lastActivity)}],
-   onRow:open,rowActions:f=>[{label:'View family profile',fn:()=>open(f)}]});
+   onRow:open,rowActions:f=>[{label:'View family profile',fn:()=>open(f)},{label:'View family tree',fn:()=>{const ms=DB.c('parishioners').filter(p=>p.familyId===f.id);const head=DB.get('parishioners',f.headId)||ms.find(p=>p.accountUid)||ms[0];if(!head)return UI.toast('This family has no members yet','err');const m=UI.modal({title:'Family tree — '+f.name,size:'lg',body:'<div data-ft></div>',buttons:[{label:'Close'}]});window.FamilyTree?FamilyTree.mount($('[data-ft]',m),{me:head,editable:false}):UI.toast('Family tree unavailable','err')}}]});
   const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('open=')){const f=DB.get('families',h.slice(5));if(f)open(f)}
   setTimeout(function(){ if(window.PageLoader) PageLoader.done(); }, 50)}});
 

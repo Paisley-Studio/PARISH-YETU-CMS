@@ -366,6 +366,14 @@ const SCH={
   fields:()=>[{k:'date',label:'Date',type:'date',req:true},{k:'title',label:'Meeting',req:true,placeholder:'e.g. Monthly meeting'},{k:'venue',label:'Venue'},{k:'present',label:'Members present',type:'number'},{k:'apologies',label:'Apologies',type:'number'},{k:'minutes',label:'Minutes / resolutions',type:'textarea',w:1}],
   defaults:()=>({date:TODAY(),present:0,apologies:0}),search:r=>r.title+(r.venue||''),sort:'date',dir:-1,
   cols:[{key:'date',label:'Date',render:r=>fdate(r.date)},{key:'title',label:'Meeting'},{key:'venue',label:'Venue'},{key:'present',label:'Present'}]}],
+ cma:[{coll:'stationRecords',kind:'member',noun:'CMA member',title:'CMA members (Catholic Men Association)',
+  fields:()=>[{k:'name',label:'Full name',req:true},...(C('members','view')?[{k:'personId',label:'Linked member record (optional)',type:'select',options:memberOpts}]:[]),{k:'phone',label:'Phone',type:'tel'},{k:'role',label:'Role',type:'select',options:['Member','Chairman','Vice Chairman','Secretary','Treasurer','Committee'],blank:false},{k:'joined',label:'Joined',type:'date'},{k:'status',label:'Status',type:'select',options:['Active','Inactive'],blank:false}],
+  defaults:()=>({role:'Member',status:'Active',joined:TODAY()}),search:r=>r.name+(r.phone||''),filters:[{key:'status',label:'All statuses',options:['Active','Inactive']}],
+  cols:[{key:'name',label:'Member'},{key:'role',label:'Role'},{key:'phone',label:'Phone'},{key:'joined',label:'Joined',render:r=>fdate(r.joined)},{key:'status',label:'Status',render:r=>UI.bd(r.status)}]},
+  {coll:'stationRecords',kind:'meeting',noun:'CMA meeting',title:'CMA meetings',
+  fields:()=>[{k:'date',label:'Date',type:'date',req:true},{k:'title',label:'Meeting',req:true,placeholder:'e.g. Monthly meeting'},{k:'venue',label:'Venue'},{k:'present',label:'Members present',type:'number'},{k:'apologies',label:'Apologies',type:'number'},{k:'minutes',label:'Minutes / resolutions',type:'textarea',w:1}],
+  defaults:()=>({date:TODAY(),present:0,apologies:0}),search:r=>r.title+(r.venue||''),sort:'date',dir:-1,
+  cols:[{key:'date',label:'Date',render:r=>fdate(r.date)},{key:'title',label:'Meeting'},{key:'venue',label:'Venue'},{key:'present',label:'Present'}]}],
  scc:[{coll:'sccs',noun:'SCC',title:'Small Christian Communities',
   fields:()=>[{k:'name',label:'SCC name',req:true},{k:'leader',label:'Leader',req:true},{k:'meetingDay',label:'Meeting day',type:'select',options:DAYS,blank:false},{k:'activity',label:'Current activity'},{k:'lastMeeting',label:'Last meeting',type:'date'},{k:'attendance',label:'Average attendance',type:'number'}],
   defaults:()=>({meetingDay:'Sunday',attendance:0,lastMeeting:TODAY()}),make:n=>{n.venue=S.name},search:s=>s.name+s.leader,
@@ -375,7 +383,7 @@ const SCH={
   defaults:()=>({program:'First Holy Communion',status:'Enrolled',attendance:0,progress:0}),search:r=>r.name+r.className,filters:[{key:'program',label:'All programmes',options:['First Holy Communion','Confirmation','Baptism (adult)','Marriage preparation','Other']}],
   cols:[{key:'name',label:'Candidate'},{key:'program',label:'Programme'},{key:'className',label:'Class'},{key:'progress',label:'Progress',render:r=>fmt(r.progress)+'%'},{key:'status',label:'Status',render:r=>UI.bd(r.status)}]}],
  ministries:[{coll:'ministries',noun:'ministry / association',title:'Ministries & associations',
-  fields:()=>[{k:'name',label:'Name',req:true,placeholder:'e.g. Youth, Choir, CMA'},{k:'description',label:'Description',w:1},{k:'leader',label:'Leader',req:true},{k:'meetingDay',label:'Meeting day',type:'select',options:DAYS,blank:false},{k:'members',label:'Members',type:'number'}],
+  fields:()=>[{k:'name',label:'Name',req:true,placeholder:'e.g. Youth, Choir, Legion of Mary'},{k:'description',label:'Description',w:1},{k:'leader',label:'Leader',req:true},{k:'meetingDay',label:'Meeting day',type:'select',options:DAYS,blank:false},{k:'members',label:'Members',type:'number'}],
   defaults:()=>({meetingDay:'Sunday',attendance:0,activities:0,memberIds:[],lastEvent:TODAY(),members:0}),search:m=>m.name+m.leader,
   cols:[{key:'name',label:'Name'},{key:'leader',label:'Leader'},{key:'meetingDay',label:'Meets'},{key:'members',label:'Members'}]}],
  events:[{coll:'events',noun:'event',title:'Events & activities',
@@ -383,7 +391,7 @@ const SCH={
   defaults:()=>({date:TODAY(),type:'Meeting',audience:'All',status:'Scheduled',fee:0,capacity:0}),make:n=>{n.venue=n.venue||S.name},search:e=>e.title+e.venue,sort:'date',dir:-1,
   cols:[{key:'date',label:'Date',render:e=>fdate(e.date)+(e.time?' · '+ftime(e.time):'')},{key:'title',label:'Event'},{key:'type',label:'Type'},{key:'venue',label:'Venue'},{key:'status',label:'Status',render:e=>UI.bd(e.status)}]}],
  attendance:[{coll:'stationRecords',kind:'register',noun:'attendance record',title:'Attendance registers',
-  fields:()=>[{k:'date',label:'Date',type:'date',req:true},{k:'activity',label:'Activity',req:true,placeholder:'e.g. Sunday Mass, CWA meeting'},{k:'men',label:'Men',type:'number'},{k:'women',label:'Women',type:'number'},{k:'youth',label:'Youth',type:'number'},{k:'children',label:'Children',type:'number'},{k:'notes',label:'Notes',type:'textarea',w:1}],
+  fields:()=>[{k:'date',label:'Date',type:'date',req:true},{k:'activity',label:'Activity',req:true,placeholder:'e.g. Sunday Mass, CWA / CMA meeting'},{k:'men',label:'Men',type:'number'},{k:'women',label:'Women',type:'number'},{k:'youth',label:'Youth',type:'number'},{k:'children',label:'Children',type:'number'},{k:'notes',label:'Notes',type:'textarea',w:1}],
   defaults:()=>({date:TODAY(),men:0,women:0,youth:0,children:0}),make:n=>{n.total=(+n.men||0)+(+n.women||0)+(+n.youth||0)+(+n.children||0)},onSave:v=>{v.total=(+v.men||0)+(+v.women||0)+(+v.youth||0)+(+v.children||0)},
   search:r=>r.activity,sort:'date',dir:-1,cols:[{key:'date',label:'Date',render:r=>fdate(r.date)},{key:'activity',label:'Activity'},{key:'total',label:'Total'},{key:'women',label:'Women'},{key:'men',label:'Men'},{key:'youth',label:'Youth'},{key:'children',label:'Children'}]}],
  collections:[{coll:'transactions',noun:'collection',title:'Collections',
@@ -426,13 +434,14 @@ function table(host,m,sc){
   toolsHtml:t=>{if(C(m.k,'create')){const b=document.createElement('button');b.className='btn p';b.innerHTML=ic('plus')+'Add '+sc.noun;b.onclick=()=>edit(null);t.appendChild(b)}},
   actions:(C(m.k,'edit')||C(m.k,'delete'))?acts:null,onRow:C(m.k,'edit')?edit:null});
 }
-function moduleView(m){return p=>{if(m.k==='reports')return reports(p);const list=SCH[m.k]||[];p.innerHTML=list.map((sc,i)=>`<div class="card ${i?'mt':''}"><div class="ch"><h3>${esc(sc.title)}</h3></div><div data-i="${i}"></div></div>`).join('');list.forEach((sc,i)=>table($(`[data-i="${i}"]`,p),m,sc))}}
+function moduleView(m){return p=>{if(m.k==='reports')return reports(p);if(m.k==='team')return team(p);if(m.k==='website')return websiteTab(p);const list=SCH[m.k]||[];p.innerHTML=list.map((sc,i)=>`<div class="card ${i?'mt':''}"><div class="ch"><h3>${esc(sc.title)}</h3></div><div data-i="${i}"></div></div>`).join('');list.forEach((sc,i)=>table($(`[data-i="${i}"]`,p),m,sc))}}
 
 /* ---------- reports to the parish ---------- */
 const editable=r=>['Draft','Returned','Info Requested'].includes(r.status);
 function figures(){const out=[],mk=Stats.mk(0);
  if(C('members','view'))out.push('Active members: '+mine('parishioners').filter(p=>p.status==='Active').length);
  if(C('cwa','view'))out.push('CWA members: '+mine('stationRecords').filter(r=>r.module==='cwa'&&r.kind==='member'&&r.status==='Active').length+'; CWA meetings this month: '+mine('stationRecords').filter(r=>r.module==='cwa'&&r.kind==='meeting'&&String(r.date).startsWith(mk)).length);
+ if(C('cma','view'))out.push('CMA members: '+mine('stationRecords').filter(r=>r.module==='cma'&&r.kind==='member'&&r.status==='Active').length+'; CMA meetings this month: '+mine('stationRecords').filter(r=>r.module==='cma'&&r.kind==='meeting'&&String(r.date).startsWith(mk)).length);
  if(C('attendance','view'))out.push('Attendance recorded this month: '+sum(mine('stationRecords').filter(r=>r.module==='attendance'&&String(r.date).startsWith(mk)),r=>r.total));
  if(C('collections','view'))out.push('Collections this month: '+ksh(sum(mine('transactions').filter(t=>String(t.date).startsWith(mk)),t=>t.amount)));
  if(C('expenses','view'))out.push('Approved expenses this month: '+ksh(sum(mine('expenses').filter(e=>String(e.date).startsWith(mk)&&['Approved','Paid'].includes(e.status)),e=>e.amount)));
@@ -450,6 +459,29 @@ function reports(p){p.innerHTML='<div class="card" id="rt"></div>';
   onRow:r=>UI.drawer({title:r.title,sub:r.period,html:`${UI.bd(r.status)}${r.comment?`<div class="alert mt">${ic('msg')}<span><b>Parish comment:</b> ${esc(r.comment)}</span></div>`:''}<h4 class="mt">Summary</h4><p style="white-space:pre-wrap">${esc(r.summary)}</p><h4 class="mt">Figures</h4><p style="white-space:pre-wrap">${esc(r.figures||'—')}</p><h4 class="mt">History</h4><div class="list">${(r.history||[]).map(h=>`<div class="li"><span>${esc(h.action)} · ${esc(h.by||'')}<br><small>${esc(h.comment||'')}</small></span><b>${esc(String(h.at||'').slice(0,10))}</b></div>`).join('')}</div>`,footer:[{label:'Close',fn:c=>c()}]}),
   cols:[{key:'title',label:'Report'},{key:'period',label:'Period'},{key:'status',label:'Status',render:r=>UI.bd(r.status)},{key:'comment',label:'Parish comment',render:r=>esc((r.comment||'').slice(0,80))}],
   actions:r=>editable(r)&&C('reports','edit')?[{label:'Edit',fn:()=>reportForm(r)},{label:'Submit to parish',fn:()=>submit(r)}]:editable(r)&&C('reports','create')&&r.status==='Draft'?[{label:'Submit to parish',fn:()=>submit(r)}]:[{label:'No actions available',fn:()=>{}}]})}
+
+/* ---------- team & onboarding (station head) ---------- */
+function team(p){
+ const can2=C('team','approve');
+ p.innerHTML=`<div class="card"><div class="ch"><div><h3>Onboarding link</h3><small>New station officials sign up themselves; you approve them</small></div></div><div class="cb"><p style="margin-bottom:12px">Send the link to the people who will serve at <b>${esc(S.name)}</b>. Each chooses a role, enters their first and last name, phone number (their sign-in) and optional email. Their account stays <b>pending</b> until you approve it here.</p>${can2?`<div class="flex wrap" style="gap:8px"><button class="btn p" id="jl">${ic('share')}Get onboarding link</button></div><div id="jlout" class="mt"></div>`:'<p class="mini">Your position can view applications but not approve them.</p>'}</div></div>
+ <div class="card mt"><div class="ch"><div><h3>Applications</h3><small>Waiting for approval</small></div></div><div class="cb" id="apl"><div class="skel">Loading…</div></div></div>`;
+ const jl=$('#jl',p);if(jl)jl.onclick=()=>UI.press(jl,async()=>{try{const r=await Api.stations('station.joinLink',{});const url=location.origin+'/join-station?p='+encodeURIComponent(r.parishId)+'&s='+encodeURIComponent(r.stationId)+'&k='+encodeURIComponent(r.key);const msg='Join '+S.name+' ('+(P.name||'')+') on PARISH YETU: '+url;
+  $('#jlout',p).innerHTML=`<div class="f"><label>Link for ${esc(S.name)} only</label><input class="inp" readonly value="${esc(url)}" onclick="this.select()"></div><div class="flex wrap mt" style="gap:8px"><button class="btn sm p" data-cp>${ic('copy')}Copy link</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${ic('share')}Share on WhatsApp</a></div>`;
+  $('[data-cp]',p).onclick=()=>navigator.clipboard.writeText(url).then(()=>UI.toast('Link copied')).catch(()=>UI.toast('Select the link and copy it','err'))}catch(e){UI.toast(e.message,'err')}});
+ const load=()=>Api.stations('join.list',{}).then(r=>{const host=$('#apl',p);if(!host)return;const list=r.applicants.filter(a=>a.status==='pending');
+  host.innerHTML=list.length?`<div class="list">${list.map(a=>`<div class="li"><div class="tx"><b>${esc(a.name)}</b><small>${esc(a.loginPhone)}${a.email?' · '+esc(a.email):''} · ${esc(a.requestedPositionTitle||'no role chosen')}</small></div>${can2?`<button class="btn sm" data-dec="${a.id}">Decline</button><button class="btn sm p" data-apr="${a.id}">Approve</button>`:''}</div>`).join('')}</div>`:'<div class="empty"><b>No applications waiting</b>New sign-ups from the onboarding link appear here.</div>';
+  $$('[data-apr]',host).forEach(b=>b.onclick=()=>{const a=list.find(x=>x.id===b.dataset.apr);const body=document.createElement('div');
+   body.innerHTML=`<p style="margin-bottom:10px"><b>${esc(a.name)}</b> · ${esc(a.loginPhone)}<br><span class="mini">Role requested: ${esc(a.requestedPositionTitle||'none')}</span></p><div class="f w"><label>Give positions</label>${r.positions.filter(x=>x.status!=='inactive').map(x=>{const busy=x.holderUid&&x.holderUid!==a.id;return `<label class="chk" style="display:flex;margin-top:6px;${busy?'opacity:.55':''}"><input type="checkbox" data-pos="${x.id}" ${busy?'disabled':''} ${!busy&&x.id===a.requestedPositionId?'checked':''}> ${esc(x.title)}${busy?' <span class="mini">· held by '+esc(x.holderName)+'</span>':''}</label>`}).join('')||'<p class="mini">No positions yet. Ask the parish office to create them.</p>'}<span class="mini">You can approve without a position; the parish office can assign one later.</span></div>`;
+   UI.modal({title:'Approve '+a.name,size:'sm',body,buttons:[{label:'Cancel'},{label:'Approve and activate',cls:'p',keep:true,fn:(m,close)=>Api.stations('join.approve',{uid:a.id,positionIds:$$('[data-pos]:checked',body).map(c=>c.dataset.pos)}).then(()=>{close();UI.toast(a.name+' can sign in now');load()}).catch(e=>UI.toast(e.message,'err'))}]})});
+  $$('[data-dec]',host).forEach(b=>b.onclick=()=>{const a=list.find(x=>x.id===b.dataset.dec);UI.formModal({title:'Decline '+a.name,size:'sm',fields:[{k:'reason',label:'Reason (optional)',type:'textarea',w:1}],submit:'Decline',onSave:v=>Api.stations('join.reject',{uid:a.id,reason:v.reason||''}).then(()=>{UI.toast('Application declined');load()}).catch(e=>{UI.toast(e.message,'err');return false})})});
+ }).catch(e=>{const host=$('#apl',p);if(host)host.innerHTML=`<div class="alert red">${esc(e.message)}</div>`});
+ load();
+}
+/* ---------- the station's own public website ---------- */
+function websiteTab(p){
+ const slug=P.slug||'',url=slug?location.origin+'/'+slug+'/'+String(S.code||S.id).toLowerCase():'';
+ p.innerHTML=`<div class="card"><div class="cb"><div class="sc-row" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span style="width:44px;height:44px;border-radius:12px;background:var(--bur);display:grid;place-items:center;color:#fff">${ic('globe')}</span><div style="flex:1;min-width:200px"><small class="mini" style="font-weight:800;text-transform:uppercase;letter-spacing:.06em">${esc(S.name)} website</small><div style="font-weight:800;color:var(--bur);word-break:break-all">${url?esc(url.replace(/^https?:\/\//,'')):'The parish has no web address yet'}</div><span class="mini">A station of ${esc(P.name||'the parish')} — shown on every page of the station website.</span></div><div class="flex wrap" style="gap:8px">${url?`<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">${ic('ext')}Open</a>`:''}${C('website','edit')?`<a class="btn sm p" href="/website?station=${encodeURIComponent(S.id)}">${ic('edit')}Build / edit website</a>`:''}</div></div></div></div>`;
+}
 
 /* ---------- overview ---------- */
 function overview(p){

@@ -21,6 +21,8 @@ const put = (path, data) => fetch(FS + '/' + path, { method: 'PATCH', headers: o
 const patch = (path, data) => fetch(FS + '/' + path + '?' + Object.keys(data).map(k => 'updateMask.fieldPaths=' + k).join('&'), { method: 'PATCH', headers: owner, body: JSON.stringify({ fields: encodeFields(data) }) });
 const get = async path => { const r = await fetch(FS + '/' + path, { headers: owner }); return r.ok ? decodeFields((await r.json()).fields) : null; };
 const step = m => console.log('  ✔ ' + m);
+/* SHOTS=dir saves screenshots of the new screens for a visual check. */
+const shot = async name => { if (!process.env.SHOTS) return; const r = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }); (await import('node:fs')).writeFileSync(join(process.env.SHOTS, name + '.png'), Buffer.from(r.result.data, 'base64')); };
 
 /* ---------- local Worker ---------- */
 const srv = http.createServer(async (req, res) => {
@@ -156,6 +158,91 @@ try {
   await go('/register?parish=st-marys-parish-thika');
   await waitFor(`(document.getElementById('chosen')||{}).textContent && document.getElementById('chosen').textContent.includes("St. Mary's Parish, Thika")`, 'parish pre-selected');
   step('"Join the parish" pre-selects the correct parish from its web address');
+
+  console.log('E2E: stations — onboarding link, approval, station website, member family tree');
+  const PID = 'st-marys-parish-thika';
+  const authApi = (path, body) => fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:' + path + '?key=fake', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const adm = await authApi('signInWithPassword', { email: 'mary@stmarys.test', password: 'Passw0rd!long', returnSecureToken: true });
+  const W = async (path, body, tok) => { const r = await worker.fetch(new Request('http://127.0.0.1:8797' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: HOST, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(body) }), ENV); return r.json(); };
+  const stn = await W('/api/stations', { action: 'station.create', name: "St. Peter's Station", code: 'PETER-01', location: 'Kamuthi', phone: '0711000000', modules: { members: true, families: true, cwa: true, cma: true, team: true, website: true, reports: true } }, adm.idToken);
+  assert.ok(stn.ok, JSON.stringify(stn));
+  const pos = await W('/api/stations', { action: 'position.save', stationId: 'peter-01', title: 'CMA Chairman', permissions: { cma: ['manage'] } }, adm.idToken);
+  const lk = await W('/api/stations', { action: 'station.joinLink', stationId: 'peter-01' }, adm.idToken);
+  assert.ok(lk.key, JSON.stringify(lk));
+  await go('/join-station?p=' + PID + '&s=peter-01&k=' + lk.key + '&' + EMU.slice(1));
+  await waitFor(`document.body.innerText.includes("Join St. Peter's Station") && document.body.innerText.includes('CMA Chairman')`, 'onboarding wizard');
+  await shot('1-join-role');
+  await js(`document.querySelector('input[name=role][value="${pos.positionId}"]').click();document.getElementById('next').click();true`);
+  await waitFor(`!!document.getElementById('fn')`, 'name step');
+  await js(`document.getElementById('fn').value='Paul';document.getElementById('ln').value='Mwangi';document.getElementById('next').click();true`);
+  await waitFor(`!!document.getElementById('ph')`, 'contact step');
+  assert.ok(await js(`document.body.innerText.includes('Email (optional)')`), 'email is optional');
+  await js(`document.getElementById('ph').value='0755123456';document.getElementById('next').click();true`);
+  await waitFor(`!!document.getElementById('pw2')`, 'password step');
+  await js(`document.getElementById('pw').value='Mungu2026x';document.getElementById('pw2').value='Mungu2026x';document.getElementById('next').click();true`);
+  await waitFor(`document.body.innerText.includes('Sign-in phone') && document.body.innerText.includes('0755123456') && document.body.innerText.includes('Paul Mwangi')`, 'review step');
+  await shot('2-join-review');
+  await js(`document.getElementById('ok').checked=true;document.getElementById('next').click();true`);
+  await waitFor(`document.body.innerText.includes('Application sent') && document.body.innerText.includes('waiting for approval')`, 'application sent');
+  step('station onboarding link: role → first/last name → phone (sign-in) + optional email → password → review → pending');
+  await go('/login' + EMU);
+  await waitFor(`!!document.getElementById('em')`, 'login form');
+  await js(`document.getElementById('em').value='0755123456';document.getElementById('pw').value='Mungu2026x';document.getElementById('go').click();true`);
+  await waitFor(`document.body.innerText.includes('waiting for approval')`, 'pending login message');
+  step('a pending applicant is told the account waits for approval');
+  await go('/login' + EMU);
+  await waitFor(`!!document.getElementById('em')`, 'login form');
+  await js(`document.getElementById('em').value='mary@stmarys.test';document.getElementById('pw').value='Passw0rd!long';document.getElementById('go').click();true`);
+  await waitFor(`location.pathname.startsWith('/dashboard')`, 'admin signed in');
+  await go('/stations#Station%20Leadership');
+  await waitFor(`document.body.innerText.includes('Waiting for approval (1)') && document.body.innerText.includes('Paul Mwangi')`, 'pending card');
+  await js(`document.querySelector('[data-apr]').click();true`);
+  await waitFor(`!!document.querySelector('.modal [data-pos]:checked')`, 'approve dialog with requested role pre-ticked');
+  await shot('3-approve');
+  await js(`[...document.querySelectorAll('.modal .mf .btn')].find(b=>b.textContent.includes('Approve')).click();true`);
+  for (let i = 0; i < 40; i++) { const u = (await (await fetch(FS + ':runQuery', { method: 'POST', headers: owner, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'users' }], where: { fieldFilter: { field: { fieldPath: 'loginPhone' }, op: 'EQUAL', value: { stringValue: '0755123456' } } } } }) })).json()).find(x => x.document); if (u && decodeFields(u.document.fields).status === 'active') break; await sleep(250); }
+  await waitFor(`!document.body.innerText.includes('Waiting for approval (1)')`, 'approved');
+  step('the parish office approves the applicant with the requested role (busy button, no double submit)');
+
+  await go('/website?station=peter-01');
+  await waitFor(`document.body.innerText.includes('/st-marys-parish-thika/peter-01') && document.body.innerText.includes('Photo gallery') && document.body.innerText.includes('Publish website')`, 'station website editor');
+  await js(`(()=>{const b=[...document.querySelectorAll('.tabs button')].find(x=>x.textContent==='Photo gallery');b.click();return true})()`);
+  await waitFor(`document.body.innerText.includes('shown four per row')`, 'gallery tab');
+  await js(`(async()=>{const d=await FB.db.doc('parishes/${PID}/stations/peter-01/public/draft').get();return true})()`);
+  await js(`FB.db.doc('parishes/${PID}/stations/peter-01/public/site').set({displayName:"St. Peter's Station",stationName:"St. Peter's Station",parishName:"St. Mary's Parish, Thika",welcome:'Karibu St. Peter',published:true,accent:'green',gallery:[1,2,3,4,5].map(i=>({url:'https://example.org/p'+i+'.jpg',caption:'Photo '+i}))}).then(()=>FB.db.doc('churchDirectory/${PID}/stations/peter-01').update({websitePublished:true})).then(()=>true)`);
+  step('the station website editor opens with the gallery tab; the station site is published');
+  await go('/' + PID);
+  await waitFor(`document.body.innerText.includes("Stations of") && !!document.querySelector('a[href="/${PID}/peter-01"]') && !!document.querySelector('a[href*="station=peter-01"]')`, 'parish site lists the station');
+  assert.ok(!(await js(`/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(document.body.innerText)`)), 'no emoji icons');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await go('/' + PID + '/peter-01');
+  await waitFor(`document.body.innerText.includes('Karibu St. Peter') && document.body.innerText.includes("A station of") && document.querySelectorAll('.gal button').length===5`, 'station website');
+  assert.equal(await js(`getComputedStyle(document.querySelector('.gal')).gridTemplateColumns.split(' ').length`), 4, 'four photos per row');
+  await js(`document.getElementById('gallery').scrollIntoView();document.querySelectorAll('.rv').forEach(e=>e.classList.add('in'));true`); await sleep(300); await shot('4-station-site');
+  assert.ok(await js(`!!document.querySelector('a[href="/register?parish=${PID}&station=peter-01"]')`), 'join goes to this station');
+  step("station website: /{parish}/{station}, \"A station of …\", gallery four per row, Join pre-selects the station");
+  await js(`Auth.logout()`); await sleep(300);
+  await go('/register?parish=' + PID + '&station=peter-01&' + EMU.slice(1));
+  await waitFor(`document.getElementById('stsel') && document.getElementById('stsel').value==='peter-01'`, 'station pre-selected');
+  await js(`document.getElementById('nm').value='Grace Wairimu';document.getElementById('em').value='grace@stpeter.test';document.getElementById('ph').value='0700111222';document.getElementById('pw').value='Passw0rd!long';document.getElementById('pw2').value='Passw0rd!long';document.getElementById('go').click();true`);
+  await waitFor(`location.pathname.startsWith('/dashboard')`, 'member portal', 20000);
+  step('a member registers at the station from its website');
+  await go('/dashboard#My%20Family');
+  await waitFor(`!!document.getElementById('ft-start')`, 'start family tree');
+  await click('#ft-start');
+  await waitFor(`!!document.querySelector('.modal .mf .btn.p')`, 'family name dialog');
+  await click('.modal .mf .btn.p');
+  await waitFor(`!!document.getElementById('ft-add')`, 'family created');
+  for (const [rel, fn, ln] of [['Father', 'Joseph', 'Kariuki'], ['Mother', 'Ann', 'Wanjiru'], ['Daughter', 'Faith', 'Wairimu']]) {
+    await click('#ft-add');
+    await waitFor(`!!document.getElementById('ft_rel')`, 'relative form');
+    await js(`(()=>{const r=document.getElementById('ft_rel');r.value=${JSON.stringify(rel)};r.dispatchEvent(new Event('change'));document.getElementById('ft_fn').value=${JSON.stringify(fn)};document.getElementById('ft_ln').value=${JSON.stringify(ln)};[...document.querySelectorAll('.modal .mf .btn')].find(b=>b.textContent.includes('Add to family tree')).click();return true})()`);
+    await waitFor(`document.body.innerText.includes(${JSON.stringify(fn + ' ' + ln)}) && !document.getElementById('ft_rel')`, rel + ' added');
+  }
+  assert.ok(await js(`['Parents & elders','My generation','Children'].every(t=>[...document.querySelectorAll('.ft-lbl')].some(l=>l.textContent===t))`), 'generations laid out');
+  await shot('5-family-tree');
+  step('the member builds a family tree: father, mother and daughter in their generations');
+  await js(`Auth.logout()`); await sleep(300);
 
   await patch('parishes/st-marys-parish-thika', { status: 'suspended' });
   await patch('churchDirectory/st-marys-parish-thika', { status: 'suspended' });

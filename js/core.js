@@ -83,7 +83,8 @@ const ROLES0=[
 const STATION_MODULES=[
  {k:'members',g:'People management',label:'Member records',coll:'parishioners',acts:['view','create','edit','export']},
  {k:'families',g:'People management',label:'Family records',coll:'families',acts:['view','create','edit','export']},
- {k:'cwa',g:'Church activities',label:'CWA',coll:'stationRecords',acts:['view','create','edit','delete','export']},
+ {k:'cwa',g:'Church activities',label:'CWA (Catholic Women Association)',coll:'stationRecords',acts:['view','create','edit','delete','export']},
+ {k:'cma',g:'Church activities',label:'CMA (Catholic Men Association)',coll:'stationRecords',acts:['view','create','edit','delete','export']},
  {k:'scc',g:'Church activities',label:'SCCs',coll:'sccs',acts:['view','create','edit','export']},
  {k:'catechesis',g:'Church activities',label:'Catechesis',coll:'catechesis',acts:['view','create','edit','delete','export']},
  {k:'ministries',g:'Church activities',label:'Ministries & associations',coll:'ministries',acts:['view','create','edit','delete','export']},
@@ -95,7 +96,9 @@ const STATION_MODULES=[
  {k:'communications',g:'Administration',label:'Communications',coll:'messages',acts:['view','create','edit','delete']},
  {k:'assets',g:'Administration',label:'Assets',coll:'assets',acts:['view','create','edit','delete','export']},
  {k:'sacraments',g:'Sacramental & pastoral',label:'Sacramental records',coll:'sacraments',acts:['view','create','edit']},
- {k:'reports',g:'Reporting',label:'Station reports',coll:'stationReports',acts:['view','create','edit']}
+ {k:'reports',g:'Reporting',label:'Station reports',coll:'stationReports',acts:['view','create','edit']},
+ {k:'team',g:'Administration',label:'Station team & onboarding',coll:'',acts:['view','approve']},
+ {k:'website',g:'Administration',label:'Station website',coll:'',acts:['view','edit']}
 ];
 const STATION_ACTIONS=['view','create','edit','delete','approve','export','manage'];
 const stationMod=k=>STATION_MODULES.find(m=>m.k===k);
@@ -110,8 +113,20 @@ const Phone={domain:'phone.parishyetu.invalid',
  problem(pw,e164){pw=String(pw||'');if(pw.length<8)return 'Use at least 8 characters.';if(!/[A-Za-z]/.test(pw)||!/\d/.test(pw))return 'Use a mix of letters and numbers.';if(e164&&pw.replace(/\D/g,'').includes(e164.slice(-9)))return 'Do not use your phone number in your password.';if(/^(.)\1+$/.test(pw)||/^(password|parish|church)\d*$/i.test(pw))return 'That password is too easy to guess.';return ''}
 };
 /* Trusted Worker API (station management, password change). Errors carry the Worker's message and field. */
-const Api={async call(path,body){const fu=FB.auth&&FB.auth.currentUser;if(!fu)throw Object.assign(new Error('Please sign in again.'),{code:'auth/requires-recent-login'});const tok=await fu.getIdToken();let r;try{r=await fetch(FB.api+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body||{})})}catch(e){throw Object.assign(new Error('Cannot reach the PARISH YETU service. Check your connection and try again.'),{code:'unavailable'})}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||('The request was refused ('+r.status+').')),{code:j.code||String(r.status),field:j.field||''});return j},
- stations(action,body){return this.call('/api/stations',{...(body||{}),action})}};
+const Api={
+ /* Network failures (no response at all) are usually: no internet, a browser extension blocking the request,
+    or the page being opened from an address the Worker does not allow (CORS). Safe calls are retried once. */
+ async call(path,body,o){o=o||{};const fu=FB.auth&&FB.auth.currentUser;if(!fu&&!o.public)throw Object.assign(new Error('Please sign in again.'),{code:'auth/requires-recent-login'});
+  const tok=fu?await fu.getIdToken():'';let r=null,lastErr=null;
+  for(let i=0;i<(o.retry?3:1)&&!r;i++){
+   const ac=typeof AbortController!=='undefined'?new AbortController():null;const tm=ac?setTimeout(()=>ac.abort(),o.timeout||30000):0;
+   try{r=await fetch(FB.api+path,{method:'POST',headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:JSON.stringify(body||{}),signal:ac?ac.signal:undefined})}
+   catch(e){lastErr=e;if(i+1<(o.retry?3:1))await sleep(700*(i+1))}finally{clearTimeout(tm)}
+  }
+  if(!r){const off=typeof navigator!=='undefined'&&navigator.onLine===false;console.error('PARISH YETU service unreachable:',FB.api+path,'from',location.origin,lastErr);
+   throw Object.assign(new Error(off?'You are offline. Reconnect to the internet and try again.':(lastErr&&lastErr.name==='AbortError')?'The PARISH YETU service took too long to answer. Refresh the page and check whether the change was saved before trying again.':'Cannot reach the PARISH YETU service. Refresh the page and check whether the change was saved; if this keeps happening, tell the platform administrator (the service may need to allow '+location.origin+').'),{code:'unavailable'})}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||('The request was refused ('+r.status+').')),{code:j.code||String(r.status),field:j.field||''});return j},
+ stations(action,body){return this.call('/api/stations',{...(body||{}),action},{retry:/^(join\.list|station\.syncDirectory)$/.test(action)})}};
 
 /* ===== PARISH YETU · Firebase data layer ===== */
 const FB=window.FB||{ok:false};
@@ -130,6 +145,26 @@ const FDEL=()=>firebase.firestore.FieldValue.delete();
 const jclone=o=>JSON.parse(JSON.stringify(o));
 const cleanDoc=o=>{const c=jclone(o);Object.keys(c).forEach(k=>{if(k[0]==='_'&&k!=='_c')delete c[k]});delete c.createdAt;delete c.updatedAt;return c};
 const roleDef=k=>ROLES0.find(r=>r.key===k);
+
+/* ---------- what each page needs ----------
+   Every page used to download every collection of the parish (40+ queries, up to 2,000 records each) on
+   every click. A page now loads only the collections it uses; pages not listed (dashboard, reports,
+   settings, diocese ...) still load everything. A page can override with window.PARISHOS_NEEDS = [...]. */
+const PROFILE_NEEDS=['parishioners','families','sccs','sacraments','pastoralCases','ministries','registrations','events','giving'];
+const PAGE_NEEDS={
+ accounting:['transactions','budgets','expenses','accounts','journals','payables','receivables','funds','banks'],
+ assets:['assets','documents'],catechesis:['catechesis','parishioners'],
+ communications:['messages','segments','requests','parishioners','sccs','families','ministries'],
+ documents:['documents','giving'],events:['events','parishioners','registrations','transactions'],
+ families:PROFILE_NEEDS,parishioners:PROFILE_NEEDS,
+ finance:['events','catechesis','transactions','funds','budgets','expenses','banks','reconciliation','projects','approvals','giving','parishioners'],
+ governance:['expenses','councils','meetings','decisions','actions','approvals','staff'],
+ masses:['masses','intentions','transactions','staff','parishioners'],ministries:['parishioners','ministries','volunteers','documents'],
+ pastoral:['parishioners','pastoralCases','visits','requests','staff'],projects:['transactions','expenses','projects','documents'],
+ sacraments:['parishioners','sacraments','staff'],scc:['parishioners','sccs','sccReports','families'],sermons:['sermons','liturgical','staff'],
+ website:['ministries','sermons','events','messages'],stations:['families','parishioners','events','transactions','expenses'],account:[]
+};
+const pageNeeds=()=>{if(Array.isArray(window.PARISHOS_NEEDS))return window.PARISHOS_NEEDS;const k=location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0];return PAGE_NEEDS[k]||null};
 
 /* ---------- context ---------- */
 const Ctx={parishId:null,parishes:[],profile:null};
@@ -233,7 +268,7 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
    u.organization=d.parish.name||u.organization;
    if(!d.station||d.station.status!=='active'){this._index();return}
    const jobs=[];
-   Station.mods(u).forEach(m=>{
+   Station.mods(u).filter(m=>m.coll).forEach(m=>{
     let q=pref.collection(m.coll).where('stationId','==',d.station.id);
     if(m.coll==='stationRecords')q=q.where('module','==',m.k);
     jobs.push(q.limit((ACCESS[m.coll]&&ACCESS[m.coll].limit)||800).get().then(s=>{const rows=s.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o});d[m.coll]=(d[m.coll]||[]).filter(r=>!rows.some(x=>x.id===r.id)).concat(rows).sort((a,b)=>(b._c||0)-(a._c||0))}));
@@ -255,10 +290,9 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
 
   /* ---------- Load the chosen parish's data ---------- */
   const pref=db.collection('parishes').doc(pid);
-  const ps=await pref.get();
+  const [ps,ss]=await Promise.all([pref.get(),pref.collection('config').doc('settings').get()]);
   if(!ps.exists){const e=new Error('Church record not found');e.code='parishos/no-church';throw e}
   d.parish={outstations:[],stats:{},...ps.data(),id:ps.id};
-  const ss=await pref.collection('config').doc('settings').get();
   d.settings={...SETTINGS0,...(ss.exists?ss.data():{})};
   if(staffLike||isSuper)u.organization=d.parish.name;
 
@@ -269,7 +303,7 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
 
   if(u.role==='parishioner'){
    const t=TODAY(),me=u.personId;
-   jobs.push(col('parishioners').doc(me).get().then(async s=>{d.parishioners=s.exists?[{...s.data(),id:s.id}]:[];const fid=s.exists&&s.data().familyId;if(fid){const k=await col('parishioners').where('familyId','==',fid).limit(40).get();k.docs.forEach(x=>{if(!d.parishioners.some(y=>y.id===x.id))d.parishioners.push({...x.data(),id:x.id})});const f=await col('families').doc(fid).get();d.families=f.exists?[{...f.data(),id:f.id}]:[]}}));
+   jobs.push(col('parishioners').doc(me).get().then(async s=>{d.parishioners=s.exists?[{...s.data(),id:s.id}]:[];const fid=s.exists&&s.data().familyId;if(fid){const k=await col('parishioners').where('familyId','==',fid).limit(300).get();k.docs.forEach(x=>{if(!d.parishioners.some(y=>y.id===x.id))d.parishioners.push({...x.data(),id:x.id})});const f=await col('families').doc(fid).get();d.families=f.exists?[{...f.data(),id:f.id}]:[]}}));
    run('sccs',col('sccs').limit(200));
    run('masses',col('masses').where('date','>=',t).limit(100));
    run('events',col('events').where('date','>=',t).limit(100));
@@ -279,8 +313,10 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
    ['registrations','intentions','requests','sacraments','giving'].forEach(n=>run(n,col(n).where('personId','==',me).limit(200)));
   }else{
    const readable=n=>{const a=ACCESS[n];if(!a)return false;if(u.role==='super')return true;if(DIOCESE_ROLES.includes(u.role))return DIOCESE_READ.includes(n);return a.r.includes(u.role)};
+   const need=pageNeeds();this._needs=need;
    Object.keys(ACCESS).forEach(n=>{
     if(n==='notifications'||n==='auditLogs'||!readable(n))return;
+    if(need&&!need.includes(n))return;
     let q=col(n);
     if(u.role==='scc'&&(n==='parishioners'||n==='families'||n==='sccReports'))q=q.where('sccId','==',u.sccId||'none').limit(lim(n));
     else if(n==='requests'&&['admin','secretary'].includes(u.role))q=q.where('private','==',false).limit(lim(n));
@@ -293,13 +329,13 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
     else if(u.role==='admin'){run('notifications',col('notifications').where('audience','==','admins').limit(100));q=q.where('audience','==','all').limit(100)}
     else q=q.where('audience','==','all').limit(100);
     run('notifications',q);
-    if(u.role==='admin')run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300));
-   }else if(u.role==='super'){run('notifications',col('notifications').orderBy('_c','desc').limit(100));run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300))}
-   if(['priest','admin','super'].includes(u.role))jobs.push(db.collection('users').where('parishId','==',pid).limit(500).get().then(s=>{d.users=s.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o})}));
+    if(u.role==='admin'&&!need)run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300));
+   }else if(u.role==='super'){run('notifications',col('notifications').orderBy('_c','desc').limit(100));if(!need)run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300))}
+   if(['priest','admin','super'].includes(u.role)&&!need)jobs.push(db.collection('users').where('parishId','==',pid).limit(500).get().then(s=>{d.users=s.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o})}));
   }
   await Promise.all(jobs);
   this._index();
-  if(['priest','admin','super'].includes(u.role))StatsSync.run(u).catch(e=>console.warn('Statistics refresh skipped:',e.message));
+  if(['priest','admin','super'].includes(u.role)&&!this._needs)StatsSync.run(u).catch(e=>console.warn('Statistics refresh skipped:',e.message));
  },
  _index(){const d=this._d;this._snap={};this._snapObj={parish:JSON.stringify(this._pick(d.parish)),settings:JSON.stringify(d.settings)};
   Object.keys(d).forEach(k=>{if(Array.isArray(d[k])&&k!=='roles'){const m=new Map();d[k].forEach(o=>{if(o&&o.id)m.set(o.id,JSON.stringify(cleanDoc(o)))});this._snap[k]=m}});
@@ -404,10 +440,12 @@ const Members={
   const ds=await db.doc('churchDirectory/'+info.parishId).get();
   if(!ds.exists||ds.data().status!=='active'){const e=new Error('That church is not available for registration.');e.code='parishos/no-church';throw e}
   const c=ds.data(),t=TODAY(),name=String(info.name).trim().slice(0,120),email=String(fu.email||'').toLowerCase();
+  /* Optional: the member belongs to one of the parish's stations (public station directory). */
+  let st=null;if(info.stationId&&/^[A-Za-z0-9_-]{1,80}$/.test(info.stationId)){const x=await db.doc('churchDirectory/'+info.parishId+'/stations/'+info.stationId).get().catch(()=>null);if(x&&x.exists&&x.data().status==='active')st={id:x.id,...x.data()}}
   const b=db.batch();
   b.set(uref,{name,email,phone:info.phone||'',role:'parishioner',status:'active',parishId:info.parishId,dioceseId:c.dioceseId||'',deanery:c.deanery||'',organization:c.name,title:'Parishioner',personId:fu.uid,createdAt:ts()});
-  b.set(db.doc('parishes/'+info.parishId+'/parishioners/'+fu.uid),{id:fu.uid,accountUid:fu.uid,memberNo:Members.memberNo({short:c.short||c.name.split(/\s+/).map(w=>w[0]).join('')},fu.uid),status:'Active',name,email,phone:info.phone||'',gender:'',dob:'',familyId:'',sccId:'',outstation:'',role:'Member',ministries:[],occupation:'',lastActivity:t,registeredOn:t,source:'self-registration',history:[{date:t,action:'Registered',by:'self'}],_c:Date.now(),createdAt:ts()});
-  b.set(db.doc('parishes/'+info.parishId+'/notifications/newmember_'+fu.uid),{id:'newmember_'+fu.uid,text:'New member registered: '+name,link:'/parishioners#open='+fu.uid,date:t,read:false,audience:'admins',type:'new-member',memberUid:fu.uid,_c:Date.now(),createdAt:ts()});
+  b.set(db.doc('parishes/'+info.parishId+'/parishioners/'+fu.uid),{id:fu.uid,accountUid:fu.uid,memberNo:Members.memberNo({short:st?st.code:(c.short||c.name.split(/\s+/).map(w=>w[0]).join(''))},fu.uid),status:'Active',name,email,phone:info.phone||'',gender:'',dob:'',familyId:'',sccId:'',outstation:st?st.name:'',...(st?{stationId:st.id}:{}),role:'Member',ministries:[],occupation:'',lastActivity:t,registeredOn:t,source:'self-registration',history:[{date:t,action:'Registered',by:'self'}],_c:Date.now(),createdAt:ts()});
+  b.set(db.doc('parishes/'+info.parishId+'/notifications/newmember_'+fu.uid),{id:'newmember_'+fu.uid,text:'New member registered: '+name+(st?' ('+st.name+')':''),link:'/parishioners#open='+fu.uid,date:t,read:false,audience:'admins',type:'new-member',memberUid:fu.uid,_c:Date.now(),createdAt:ts()});
   await b.commit();
   localStorage.removeItem('parishos.pendingReg');
   return true;
@@ -421,7 +459,7 @@ const Members={
 
 /* ---------- Auth ---------- */
 const AUTH_MSG={
- 'auth/invalid-email':'That email address is not valid.','auth/user-disabled':'This account has been suspended. Contact your parish office.',
+ 'auth/invalid-email':'That email address is not valid.','auth/user-disabled':'This account is suspended or was not approved. Contact your station head or parish office.',
  'auth/user-not-found':'Email or password is incorrect.','auth/wrong-password':'Email or password is incorrect.','auth/invalid-credential':'Email / phone number or password is incorrect.','auth/invalid-login-credentials':'Email or password is incorrect.',
  'auth/email-already-in-use':'An account with this email already exists. Sign in instead, or reset your password.',
  'auth/weak-password':'Choose a stronger password (at least 8 characters).','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.',
@@ -432,7 +470,7 @@ const AUTH_MSG={
  'auth/operation-not-allowed':'Google sign-in is not enabled on the platform yet. Please use email and password.',
  'auth/unauthorized-domain':'This domain is not authorised for Google sign-in yet. Please use email and password.',
  'auth/account-exists-with-different-credential':'An account with that email already exists using a different sign-in method. Please sign in with email and password instead.',
- 'parishos/suspended':'Your membership is suspended. Please contact your parish office.','parishos/no-profile':'Your account is not linked to a church yet.','parishos/no-church':'No church is assigned to your account.'
+ 'parishos/suspended':'Your membership is suspended. Please contact your parish office.','parishos/pending':'Your account is waiting for approval by your station head or parish office. You can sign in as soon as it is approved.','parishos/rejected':'Your application was not approved. Contact your station head or parish office.','parishos/no-profile':'Your account is not linked to a church yet.','parishos/no-church':'No church is assigned to your account.'
 };
 const authMsg=e=>AUTH_MSG[e&&e.code]||((e&&e.message)||'Something went wrong. Please try again.');
 
@@ -472,7 +510,7 @@ const Auth={_u:null,_fu:null,_registering:false,
   if(!snap.exists&&!this._registering){const pend=Members.pending(fu.uid);if(pend){try{await Members.completeProfile(fu,pend)}catch(e){console.warn('Registration recovery failed',e)}snap=await uref.get()}}
   if(!snap.exists){this._u=null;Boot.notice='no-profile';return}
   let p=snap.data();
-  if(p.status!=='active'){this._u=null;Boot.notice='suspended';await FB.auth.signOut();return}
+  if(p.status!=='active'){this._u=null;Boot.notice=p.status==='pending'?'pending':p.status==='rejected'?'rejected':'suspended';await FB.auth.signOut();return}
   if(superClaim&&p.role!=='super')p={...p,role:'super'};
   this._u=this.session(p,fu);this._u.superAdmin=superClaim;this._u.impersonatedBy=String(claims.impersonatedBy||'');Ctx.profile=p;
  },
@@ -482,7 +520,7 @@ const Auth={_u:null,_fu:null,_registering:false,
   await FB.auth.setPersistence(remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION);
   const cred=await FB.auth.signInWithEmailAndPassword(this.loginId(email),pw);
   await this.resolve(cred.user);
-  if(Boot.notice==='suspended')throw Object.assign(new Error(AUTH_MSG['parishos/suspended']),{code:'parishos/suspended'});
+  if(['suspended','pending','rejected'].includes(Boot.notice))throw Object.assign(new Error(AUTH_MSG['parishos/'+Boot.notice]),{code:'parishos/'+Boot.notice});
   if(!this._u)throw Object.assign(new Error(AUTH_MSG['parishos/no-profile']),{code:'parishos/no-profile'});
   return this._u;
  },
@@ -505,7 +543,7 @@ const Auth={_u:null,_fu:null,_registering:false,
    if(!ds.exists||ds.data().status!=='active')throw Object.assign(new Error(AUTH_MSG['parishos/no-church']),{code:'parishos/no-church'});
    await FB.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
    const cred=await FB.auth.createUserWithEmailAndPassword(String(o.email).trim(),o.password);
-   const info={uid:cred.user.uid,name:o.name,phone:o.phone,parishId:o.parishId};
+   const info={uid:cred.user.uid,name:o.name,phone:o.phone,parishId:o.parishId,stationId:o.stationId||''};
    localStorage.setItem('parishos.pendingReg',JSON.stringify(info));
    await Members.completeProfile(cred.user,info);
    await this.resolve(cred.user);
@@ -527,7 +565,7 @@ const Auth={_u:null,_fu:null,_registering:false,
     uid:fu.uid,
     name:(fu.displayName||String(fu.email||'').split('@')[0]||'Member').trim(),
     phone:o.phone||'',
-    parishId:o.parishId
+    parishId:o.parishId,stationId:o.stationId||''
    };
    try{
     localStorage.setItem('parishos.pendingReg',JSON.stringify(info));
@@ -543,7 +581,7 @@ const Auth={_u:null,_fu:null,_registering:false,
  async finishRegistration(o){
   const fu=FB.auth.currentUser;if(!fu)throw Object.assign(new Error('Please sign in first.'),{code:'auth/requires-recent-login'});
   this._registering=true;
-  try{await Members.completeProfile(fu,{uid:fu.uid,name:o.name,phone:o.phone,parishId:o.parishId});await this.resolve(fu);return this._u}finally{this._registering=false}
+  try{await Members.completeProfile(fu,{uid:fu.uid,name:o.name,phone:o.phone,parishId:o.parishId,stationId:o.stationId||''});await this.resolve(fu);return this._u}finally{this._registering=false}
  },
  /* Email reset links only go to real email addresses. Phone accounts are reset by the parish office. */
  reset(email){const e=String(email).trim();if(!e.includes('@')||Phone.isAuthEmail(e))return Promise.reject(Object.assign(new Error('Accounts that sign in with a phone number are reset by your parish priest or administrator. Contact them for a new temporary password.'),{code:'parishos/phone-reset'}));return FB.auth.sendPasswordResetEmail(e)},
@@ -581,7 +619,7 @@ Boot.ready=(async()=>{
 
   const fu=await new Promise((res,rej)=>{const un=FB.auth.onAuthStateChanged(x=>{un();res(x)},rej)});
   if(!fu)return;
-  try{await fu.getIdToken(true)}catch(e){console.warn('Could not refresh token; continuing with cached one',e)}
+  /* The SDK refreshes tokens itself; forcing a refresh cost a network round-trip on every page. */
   await Auth.resolve(fu);
   if(Auth._u&&!window.PARISHOS_PUBLIC)await DB.init(Auth._u);
  }catch(e){Boot.error=e}
@@ -589,12 +627,37 @@ Boot.ready=(async()=>{
 
 /* ===== PARISH YETU · UI toolkit ===== */
 const UI={};
+/* ---------- busy buttons: bouncing dots inside the button while work is in progress ---------- */
+UI.busy=(b,on)=>{if(!b)return;if(on){if(b.classList.contains('is-busy'))return;b.style.setProperty('--spin',getComputedStyle(b).color);b.classList.add('is-busy');b.setAttribute('aria-busy','true');b._pyDis=b.disabled;b.disabled=true}else{if(!b.classList.contains('is-busy'))return;b.classList.remove('is-busy');b.removeAttribute('aria-busy');b.disabled=!!b._pyDis}};
+/* Runs fn for a button: one click at a time, dots while a returned promise is pending. */
+UI.press=async(b,fn,then)=>{if(b&&b.classList.contains('is-busy'))return;let r;const t0=Date.now();UI.busy(b,true);
+ try{r=fn&&fn();if(r&&typeof r.then==='function')r=await r}catch(e){console.error(e);UI.toast((e&&e.message)||'Something went wrong','err');r=false}
+ finally{const w=Math.max(0,250-(Date.now()-t0));if(w)await sleep(w);UI.busy(b,false)}
+ if(then)then(r);return r};
+(function(){if(typeof document==='undefined'||window.__pyBusy)return;window.__pyBusy=true;
+ const css=document.createElement('style');css.textContent=`button.is-busy,.btn.is-busy{position:relative!important;color:transparent!important;pointer-events:none;cursor:progress}
+button.is-busy svg,.btn.is-busy svg,button.is-busy img{opacity:0}
+button.is-busy::after,.btn.is-busy::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--spin,#6E1725);animation:pyBub 1s infinite ease-in-out}
+@keyframes pyBub{0%,100%{transform:translateY(0);box-shadow:-12px 0 0 var(--spin,#6E1725),12px 0 0 var(--spin,#6E1725)}
+25%{transform:translateY(0);box-shadow:-12px -5px 0 var(--spin,#6E1725),12px 0 0 var(--spin,#6E1725)}
+50%{transform:translateY(-5px);box-shadow:-12px 5px 0 var(--spin,#6E1725),12px 5px 0 var(--spin,#6E1725)}
+75%{transform:translateY(0);box-shadow:-12px 0 0 var(--spin,#6E1725),12px -5px 0 var(--spin,#6E1725)}}
+@media (prefers-reduced-motion:reduce){button.is-busy::after,.btn.is-busy::after{animation:none;box-shadow:-12px 0 0 var(--spin,#6E1725),12px 0 0 var(--spin,#6E1725)}}`;
+ /* A button that a page disables right after it was clicked is working: show the dots until it is re-enabled. */
+ let last=null,lastT=0;
+ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,.btn');if(!b)return;if(b.classList.contains('is-busy')){e.preventDefault();e.stopImmediatePropagation();return}last=b;lastT=Date.now()},true);
+ document.addEventListener('submit',e=>{const b=e.submitter||(e.target.querySelector&&e.target.querySelector('[type=submit],button:not([type])'));if(b){last=b;lastT=Date.now()}},true);
+ const init=()=>{document.head.appendChild(css);new MutationObserver(ms=>ms.forEach(m=>{const b=m.target;if(m.attributeName!=='disabled'||!b.matches||!b.matches('button,.btn'))return;
+  if(b.disabled&&!b.classList.contains('is-busy')&&b===last&&Date.now()-lastT<4000){b.style.setProperty('--spin',getComputedStyle(b).color);b.classList.add('is-busy','auto-busy');b.setAttribute('aria-busy','true');clearTimeout(b._pyT);b._pyT=setTimeout(()=>{b.classList.remove('is-busy','auto-busy');b.removeAttribute('aria-busy')},30000)}
+  else if(!b.disabled&&b.classList.contains('auto-busy')){b.classList.remove('is-busy','auto-busy');b.removeAttribute('aria-busy')}})).observe(document.documentElement,{attributes:true,attributeFilter:['disabled'],subtree:true})};
+ if(document.head)init();else document.addEventListener('DOMContentLoaded',init);
+})();
 UI.toast=(msg,type)=>{let w=$('.toasts');if(!w){w=document.createElement('div');w.className='toasts';w.setAttribute('role','status');document.body.appendChild(w)}const t=document.createElement('div');t.className='toast '+(type||'ok');t.innerHTML=`${ic('check')}<span>${esc(msg)}</span>`;w.appendChild(t);setTimeout(()=>{t.style.transition='opacity .3s,transform .3s';t.style.opacity=0;t.style.transform='translateX(20px)';setTimeout(()=>t.remove(),300)},3200)};
 UI._stack=[];
-UI.modal=o=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="mbox ${o.size||''}" role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="mh"><h3>${esc(o.title)}</h3><button class="iconbtn" data-x aria-label="Close">${ic('x')}</button></div><div class="mb"></div>${o.footer===false?'':'<div class="mf"></div>'}</div>`;document.body.appendChild(m);const b=$('.mb',m);if(typeof o.body==='string')b.innerHTML=o.body;else if(o.body)b.appendChild(o.body);const close=()=>{m.remove();UI._stack=UI._stack.filter(x=>x!==close)};UI._stack.push(close);m.addEventListener('mousedown',e=>{if(e.target===m)close()});$('[data-x]',m).onclick=close;const f=$('.mf',m);(o.buttons||[]).forEach(bt=>{const x=document.createElement('button');x.className='btn '+(bt.cls||'');x.textContent=bt.label;x.onclick=()=>{if(bt.fn&&bt.fn(m,close)===false)return;if(!bt.keep)close()};f.appendChild(x)});const fi=$('input,select,textarea',b);if(fi&&o.focus!==false)setTimeout(()=>fi.focus(),50);m.close=close;return m};
-UI.drawer=o=>{const s=document.createElement('div');s.className='dscrim';const d=document.createElement('aside');d.className='drawer';d.setAttribute('role','dialog');d.innerHTML=`<div class="mh"><div><h3>${esc(o.title)}</h3>${o.sub?`<div class="mini">${esc(o.sub)}</div>`:''}</div><button class="iconbtn" aria-label="Close">${ic('x')}</button></div><div class="mb">${o.html||''}</div>${o.footer?`<div class="mf"></div>`:''}`;document.body.append(s,d);const close=()=>{d.remove();s.remove();UI._stack=UI._stack.filter(x=>x!==close)};UI._stack.push(close);s.onclick=close;$('.mh .iconbtn',d).onclick=close;(o.footer||[]).forEach(bt=>{const x=document.createElement('button');x.className='btn '+(bt.cls||'');x.textContent=bt.label;x.onclick=()=>{if(bt.fn)bt.fn(close)};$('.mf',d).appendChild(x)});d.close=close;return d};
+UI.modal=o=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="mbox ${o.size||''}" role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="mh"><h3>${esc(o.title)}</h3><button class="iconbtn" data-x aria-label="Close">${ic('x')}</button></div><div class="mb"></div>${o.footer===false?'':'<div class="mf"></div>'}</div>`;document.body.appendChild(m);const b=$('.mb',m);if(typeof o.body==='string')b.innerHTML=o.body;else if(o.body)b.appendChild(o.body);const close=()=>{m.remove();UI._stack=UI._stack.filter(x=>x!==close)};UI._stack.push(close);m.addEventListener('mousedown',e=>{if(e.target===m)close()});$('[data-x]',m).onclick=close;const f=$('.mf',m);(o.buttons||[]).forEach(bt=>{const x=document.createElement('button');x.className='btn '+(bt.cls||'');x.textContent=bt.label;x.onclick=()=>UI.press(x,()=>bt.fn&&bt.fn(m,close),r=>{if(r!==false&&!bt.keep)close()});f.appendChild(x)});const fi=$('input,select,textarea',b);if(fi&&o.focus!==false)setTimeout(()=>fi.focus(),50);m.close=close;return m};
+UI.drawer=o=>{const s=document.createElement('div');s.className='dscrim';const d=document.createElement('aside');d.className='drawer';d.setAttribute('role','dialog');d.innerHTML=`<div class="mh"><div><h3>${esc(o.title)}</h3>${o.sub?`<div class="mini">${esc(o.sub)}</div>`:''}</div><button class="iconbtn" aria-label="Close">${ic('x')}</button></div><div class="mb">${o.html||''}</div>${o.footer?`<div class="mf"></div>`:''}`;document.body.append(s,d);const close=()=>{d.remove();s.remove();UI._stack=UI._stack.filter(x=>x!==close)};UI._stack.push(close);s.onclick=close;$('.mh .iconbtn',d).onclick=close;(o.footer||[]).forEach(bt=>{const x=document.createElement('button');x.className='btn '+(bt.cls||'');x.textContent=bt.label;x.onclick=()=>UI.press(x,()=>bt.fn&&bt.fn(close));$('.mf',d).appendChild(x)});d.close=close;return d};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&UI._stack.length)UI._stack[UI._stack.length-1]()});
-UI.confirm=(o,cb)=>{if(typeof o==='string')o={msg:o};UI.modal({title:o.title||'Please confirm',size:'sm',body:`<p>${esc(o.msg)}</p>`,focus:false,buttons:[{label:'Cancel'},{label:o.ok||'Confirm',cls:o.danger?'d':'p',fn:()=>{cb()}}]})};
+UI.confirm=(o,cb)=>{if(typeof o==='string')o={msg:o};UI.modal({title:o.title||'Please confirm',size:'sm',body:`<p>${esc(o.msg)}</p>`,focus:false,buttons:[{label:'Cancel'},{label:o.ok||'Confirm',cls:o.danger?'d':'p',fn:()=>{const r=cb();return r&&typeof r.then==='function'?r.then(()=>undefined):undefined}}]})};
 UI.menu=(anchor,items)=>{$$('.menu').forEach(m=>m.remove());const m=document.createElement('div');m.className='menu';items.forEach(it=>{if(it==='-'){m.appendChild(document.createElement('hr'));return}const b=document.createElement('button');b.textContent=it.label;if(it.danger)b.className='dng';b.onclick=()=>{m.remove();it.fn()};m.appendChild(b)});document.body.appendChild(m);const r=anchor.getBoundingClientRect();m.style.top=(r.bottom+window.scrollY+4)+'px';m.style.left=Math.max(8,Math.min(r.right+window.scrollX-m.offsetWidth,window.innerWidth-m.offsetWidth-8))+'px';setTimeout(()=>document.addEventListener('click',function h(){m.remove();document.removeEventListener('click',h)},{once:false}),0)};
 UI.bd=s=>{const m={Active:'g',Verified:'g',Completed:'g',Approved:'g',Paid:'g',Posted:'g',Sent:'g',Open:'b',Scheduled:'b',Enrolled:'b','In Progress':'y',Pending:'y','In Review':'y','Under Review':'y',Requested:'b',Draft:'',Returned:'r',Overdue:'r',Escalated:'r',High:'r',Medium:'y',Low:'g',Rejected:'r',Inactive:'',Closed:'',Locked:'p',Submitted:'b','Ready for Submission':'p','Mass Assigned':'b','Celebrant Assigned':'b',Confirmed:'g',Good:'g',Fair:'y',Poor:'r',Final:'g','Final Stage':'g',Fundraising:'y',Done:'g','On leave':'y',Transferred:'b'};return `<span class="bd ${m[s]||''}">${esc(s)}</span>`};
 UI.av=(n,c)=>`<span class="av sm ${c||''}">${esc(initials(n))}</span>`;
@@ -634,7 +697,7 @@ UI.form=o=>{const f=document.createElement('form');f.className='fg';f.noValidate
   return `<div class="f ${x.w?'w':''}" data-k="${x.k}">${x.type==='checkbox'?'':`<label for="${id}">${esc(x.label)}${x.req?' *':''}</label>`}${inp}${x.hint?`<span class="mini">${esc(x.hint)}</span>`:''}<span class="err">${esc(x.label)} is required</span></div>`}).join('');
  const get=()=>{const out={};let ok=true;o.fields.forEach(x=>{const el=f.elements[x.k];let val=x.type==='checkbox'?el.checked:el.value;if(x.type==='number'&&val!=='')val=+val;out[x.k]=val;const bad=x.req&&(val===''||val==null);$('[data-k="'+x.k+'"]',f).classList.toggle('bad',bad);if(bad)ok=false});return ok?out:null};
  f.addEventListener('submit',e=>e.preventDefault());return {el:f,get}};
-UI.formModal=o=>{const fm=UI.form(o);UI.modal({title:o.title,size:o.size,body:fm.el,buttons:[{label:'Cancel'},{label:o.submit||'Save',cls:'p',fn:(m,close)=>{const v=fm.get();if(!v){UI.toast('Please complete the required fields','err');return false}if(o.onSave(v)===false)return false}}]});};
+UI.formModal=o=>{const fm=UI.form(o);UI.modal({title:o.title,size:o.size,body:fm.el,buttons:[{label:'Cancel'},{label:o.submit||'Save',cls:'p',fn:(m,close)=>{const v=fm.get();if(!v){UI.toast('Please complete the required fields','err');return false}const r=o.onSave(v);if(r===false)return false;return Promise.resolve(r).then(x=>x===false?false:(DB._timer||DB._dirty.size?DB.flush():DB._chain).then(()=>x))}}]});};
 
 UI.collection=(host,o)=>{const W=can('write')&&o.readonly!==true;const label=r=>o.label?o.label(r):(r.name||r.title||r.id);let T;
  const refresh=()=>T.refresh();
@@ -861,12 +924,12 @@ Site.prepareImage=(file,max)=>new Promise((res,rej)=>{
   const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
   c.toBlob(b=>{if(!b)return res(file);res(new File([b],'image.webp',{type:b.type||'image/webp'}))},'image/webp',.88)};
  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('That file could not be read as an image.'))};img.src=u});
-Site.uploadImage=async(file,kind,parishId)=>{
+Site.uploadImage=async(file,kind,parishId,stationId)=>{
  if(!FB.r2Worker)throw new Error('Image storage is not configured yet.');
- const f=await Site.prepareImage(file,kind==='banner'?1920:512);
+ const f=await Site.prepareImage(file,kind==='banner'?1920:kind==='gallery'?1400:512);
  if(f.size>5*1024*1024)throw new Error('Images must be smaller than 5 MB.');
  const tok=await FB.auth.currentUser.getIdToken();
- const r=await fetch(FB.r2Worker+'/presign-media',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({kind,contentType:f.type,size:f.size,parishId:parishId||Ctx.parishId})});
+ const r=await fetch(FB.r2Worker+'/presign-media',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({kind,contentType:f.type,size:f.size,parishId:parishId||Ctx.parishId,stationId:stationId||''})});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Upload was refused ('+r.status+')'));
  const up=await fetch(j.url,{method:'PUT',headers:{'Content-Type':f.type},body:f});
  if(!up.ok)throw new Error('The image could not be uploaded ('+up.status+').');

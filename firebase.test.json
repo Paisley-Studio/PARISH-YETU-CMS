@@ -59,6 +59,10 @@
       {
         "source": "/*",
         "destination": "/parish-home/index.html"
+      },
+      {
+        "source": "/*/*",
+        "destination": "/parish-home/index.html"
       }
     ],
     "redirects": [

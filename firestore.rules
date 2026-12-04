@@ -57,6 +57,22 @@ service cloud.firestore {
     function directoryLive(pid) {
       return get(/databases/$(database)/documents/churchDirectory/$(pid)).data.get('status', '') == 'active';
     }
+    function siteValid(d) {
+      return d.keys().hasOnly(['published','publishedAt','displayName','motto','welcome','about','patron','accent',
+               'logoUrl','bannerUrl','contact','social','priest','massSchedule','outstations','events','announcements','ministries',
+               'sermons','sections','gallery','stationName','parishName','updatedAt','updatedBy'])
+          && d.get('published', false) is bool
+          && d.get('accent', 'burgundy') in ['burgundy', 'navy', 'green', 'gold', 'purple', 'teal']
+          && httpsOrEmpty(d.get('logoUrl', ''))
+          && httpsOrEmpty(d.get('bannerUrl', ''))
+          && d.get('massSchedule', []).size() <= 60
+          && d.get('events', []).size() <= 40
+          && d.get('announcements', []).size() <= 30
+          && d.get('sermons', []).size() <= 30
+          && d.get('ministries', []).size() <= 60
+          && d.get('outstations', []).size() <= 60
+          && d.get('gallery', []).size() <= 24;
+    }
     function httpsOrEmpty(v) { return v is string && (v == '' || (v.size() <= 600 && v.matches('https://[^ "<>]+'))); }
 
     function dioceseScope(pid) {
@@ -103,6 +119,15 @@ service cloud.firestore {
 
     // ---------- public church directory ----------
     match /churchDirectory/{pid} {
+      // Public list of a parish's stations (name, code, location, status): written by the Worker. The
+      // parish office or the station's website editor only flag whether the station website is published.
+      match /stations/{sid} {
+        allow read: if true;
+        allow create, delete: if isSuper();
+        allow update: if isSuper()
+          || ((staffOf(pid, ['priest', 'admin']) || (sCan(pid, 'website', 'edit') && sid == myStation()))
+              && changed(['websitePublished', 'updatedAt']) && request.resource.data.websitePublished is bool);
+      }
       allow read: if true;
       allow create, delete: if isSuper();
       allow update: if isSuper()
@@ -182,20 +207,7 @@ service cloud.firestore {
         allow read: if (docId == 'site' && resource.data.get('published', false) == true && directoryLive(pid))
           || isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance', 'scc']);
         allow create, update: if (isSuper() || staffOf(pid, ['priest', 'admin']))
-          && docId in ['site', 'draft']
-          && request.resource.data.keys().hasOnly(['published','publishedAt','displayName','motto','welcome','about','patron','accent',
-               'logoUrl','bannerUrl','contact','social','priest','massSchedule','outstations','events','announcements','ministries',
-               'sermons','sections','updatedAt','updatedBy'])
-          && request.resource.data.get('published', false) is bool
-          && request.resource.data.get('accent', 'burgundy') in ['burgundy', 'navy', 'green', 'gold', 'purple', 'teal']
-          && httpsOrEmpty(request.resource.data.get('logoUrl', ''))
-          && httpsOrEmpty(request.resource.data.get('bannerUrl', ''))
-          && request.resource.data.get('massSchedule', []).size() <= 60
-          && request.resource.data.get('events', []).size() <= 40
-          && request.resource.data.get('announcements', []).size() <= 30
-          && request.resource.data.get('sermons', []).size() <= 30
-          && request.resource.data.get('ministries', []).size() <= 60
-          && request.resource.data.get('outstations', []).size() <= 60;
+          && docId in ['site', 'draft'] && siteValid(request.resource.data);
         allow delete: if isSuper();
       }
 
@@ -209,6 +221,14 @@ service cloud.firestore {
         allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary', 'finance'])
           || (stationLeaderOf(pid) && sid == myStation());
         allow write: if false;
+        // The station's own public website (same content model as the parish website).
+        match /public/{docId} {
+          allow read: if (docId == 'site' && resource.data.get('published', false) == true && directoryLive(pid))
+            || isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || (stationLeaderOf(pid) && sid == myStation());
+          allow create, update: if (isSuper() || staffOf(pid, ['priest', 'admin']) || (sCan(pid, 'website', 'edit') && sid == myStation()))
+            && docId in ['site', 'draft'] && siteValid(request.resource.data);
+          allow delete: if isSuper();
+        }
         match /positions/{posId} {
           allow read: if isSuper() || staffOf(pid, ['priest', 'admin'])
             || (stationLeaderOf(pid) && sid == myStation() && resource.data.holderUid == request.auth.uid);
@@ -219,7 +239,7 @@ service cloud.firestore {
       match /stationRecords/{id} {
         allow read: if isSuper() || staffOf(pid, ['priest', 'admin', 'secretary'])
           || (sCan(pid, resource.data.module, 'view') && resource.data.stationId == myStation());
-        allow create: if sameId(id) && request.resource.data.module in ['cwa', 'attendance'] && (
+        allow create: if sameId(id) && request.resource.data.module in ['cwa', 'cma', 'attendance'] && (
              isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || sCreate(pid, request.resource.data.module));
         allow update: if request.resource.data.module == resource.data.module && (
              isSuper() || staffOf(pid, ['priest', 'admin', 'secretary']) || sEdit(pid, resource.data.module));
@@ -502,9 +522,14 @@ service cloud.firestore {
           || (signedIn() && request.auth.uid == id
               && request.resource.data.accountUid == id
               && request.resource.data.status == 'Active'
-              && request.resource.data.keys().hasOnly(['id','accountUid','memberNo','status','name','email','phone','gender','dob','familyId','sccId','outstation','role','ministries','occupation','lastActivity','registeredOn','source','history','_c','createdAt'])
+              && request.resource.data.keys().hasOnly(['id','accountUid','memberNo','status','name','email','phone','gender','dob','familyId','sccId','outstation','stationId','role','ministries','occupation','lastActivity','registeredOn','source','history','_c','createdAt'])
+              && (request.resource.data.get('stationId', '') == ''
+                  || exists(/databases/$(database)/documents/churchDirectory/$(pid)/stations/$(request.resource.data.stationId)))
               && newProfile().parishId == pid && newProfile().status == 'active' && newProfile().role == 'parishioner')
-          || (isMember(pid) && ownFamily(pid) != '' && request.resource.data.familyId == ownFamily(pid))
+          // Family tree: a member adds relatives (records without an account) to their own family.
+          || (isMember(pid) && ownFamily(pid) != '' && request.resource.data.familyId == ownFamily(pid)
+              && request.resource.data.get('accountUid', '') == '' && request.resource.data.get('addedBy', '') == request.auth.uid
+              && request.resource.data.get('status', '') in ['Active', 'Relative'])
         ))
           || (sameId(id) && sCreate(pid, 'members') && request.resource.data.get('accountUid', '') == '');
         allow update: if (isSuper()
@@ -514,9 +539,15 @@ service cloud.firestore {
               && changed(['phone', 'email', 'occupation', 'gender', 'dob', 'lastActivity', 'familyId', 'updatedAt']))
           || (isMember(pid) && ownFamily(pid) != ''
               && (resource.data.familyId == ownFamily(pid) || request.resource.data.familyId == ownFamily(pid))
-              && changed(['familyId', 'role', 'updatedAt'])))
+              && changed(['familyId', 'role', 'updatedAt']))
+          || (isMember(pid) && resource.data.get('addedBy', '') == request.auth.uid && resource.data.get('accountUid', '') == ''
+              && resource.data.familyId == ownFamily(pid)
+              && untouched(['accountUid', 'addedBy', 'memberNo', 'familyId', 'stationId'])
+              && request.resource.data.get('status', '') in ['Active', 'Relative']))
           || (sEdit(pid, 'members') && untouched(['accountUid']));
-        allow delete: if isSuper() || (staffOf(pid, ['priest', 'admin']) && resource.data.get('accountUid', '') == '');
+        allow delete: if isSuper() || (staffOf(pid, ['priest', 'admin']) && resource.data.get('accountUid', '') == '')
+          || (isMember(pid) && resource.data.get('addedBy', '') == request.auth.uid && resource.data.get('accountUid', '') == ''
+              && resource.data.familyId == ownFamily(pid));
       }
 
       match /sacraments/{id} {

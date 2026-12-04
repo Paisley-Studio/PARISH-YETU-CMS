@@ -86,6 +86,7 @@ footer .cols{display:grid;grid-template-columns:2fr 1fr 1fr;gap:30px}
 footer b{color:#fff}
 footer a{color:#e5dccb;text-decoration:none}footer a:hover{color:#fff;text-decoration:underline}
 footer .pw{margin-top:30px;padding-top:18px;border-top:1px solid #2a2d31;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:#8f8c84}
+.hide{display:none!important}
 .preview{background:var(--gold);color:var(--obs);text-align:center;font-weight:800;font-size:13.5px;padding:8px 12px}
 /* states */
 .state{min-height:70vh;display:grid;place-items:center;text-align:center;padding:60px 20px}
@@ -97,7 +98,29 @@ footer .pw{margin-top:30px;padding-top:18px;border-top:1px solid #2a2d31;display
 @keyframes spin{to{transform:rotate(360deg)}}
 .rv{opacity:0;transform:translateY(14px);transition:opacity .6s,transform .6s}.rv.in{opacity:1;transform:none}
 :focus-visible{outline:3px solid rgba(201,162,39,.8);outline-offset:2px}
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+.hero .meta span,.contact>div,.ev .where{display:flex;align-items:center;gap:8px}
+.contact>div .ico{color:var(--ac)}
+.btn .ico{width:17px;height:17px}
+.stamp{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:99px;padding:5px 12px;font-size:13px;font-weight:800;margin-bottom:10px}
+.stamp a{color:#fff}
+.of{display:block;font-size:12px;color:var(--grey);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* gallery: four per row, small square tiles */
+.gal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.gal button{position:relative;display:block;width:100%;aspect-ratio:1/1;border:0;padding:0;border-radius:14px;overflow:hidden;cursor:zoom-in;background:var(--ac-t);box-shadow:var(--sh)}
+.gal img{width:100%;height:100%;object-fit:cover;transition:transform .45s ease}
+.gal button:hover img{transform:scale(1.06)}
+.gal figcaption{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;font-size:12.5px;font-weight:700;color:#fff;text-align:left;background:linear-gradient(transparent,rgba(17,19,21,.72));opacity:0;transition:opacity .25s}
+.gal button:hover figcaption,.gal button:focus-visible figcaption{opacity:1}
+.lb{position:fixed;inset:0;z-index:60;background:rgba(17,19,21,.9);display:grid;place-items:center;padding:24px}
+.lb img{max-width:min(1100px,92vw);max-height:80vh;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.lb p{color:#eee;text-align:center;margin-top:12px;font-weight:600}
+.lb .x,.lb .nv{position:absolute;background:rgba(255,255,255,.12);border:0;color:#fff;width:46px;height:46px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.lb .x{top:18px;right:18px}.lb .nv.l{left:18px;top:50%}.lb .nv.r{right:18px;top:50%}
+.stn .card{display:flex;flex-direction:column;gap:6px}.stn .card .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+@media (max-width:600px){.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 @media (max-width:900px){
+ .gal{gap:10px}
  .hd nav{display:none;position:absolute;top:72px;left:0;right:0;background:#fff;border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch;padding:10px 16px 16px}
  .hd nav.open{display:flex}.burger{display:grid;place-items:center}
  .two,.grid,footer .cols{grid-template-columns:1fr}
@@ -133,18 +156,41 @@ const setMeta=(name,val,prop)=>{let m=document.querySelector(`meta[${prop?'prope
 const fmtDate=s=>{if(!s)return '';const d=new Date(String(s).length<=10?s+'T00:00:00':s);return isNaN(d)?esc(s):d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'})};
 const fmtTime=t=>{if(!/^\d{1,2}:\d{2}$/.test(String(t||'')))return esc(t||'');const[h,m]=t.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM')};
 const CROSS='<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v7h7v4h-7v9h-4v-9H3V9h7z" fill="currentColor"/></svg>';
+/* Line icons (no emojis): consistent on every phone and computer. */
+const IP={pin:'<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
+ phone:'<path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+ mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ cross:'<path d="M12 3v18M7 8h10"/>',
+ map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+ globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.7 2.8 15.3 0 18M12 3c-2.8 2.7-2.8 15.3 0 18"/>',
+ facebook:'<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z"/>',
+ youtube:'<rect x="2.5" y="6" width="19" height="12" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z"/>',
+ instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/>',
+ x:'<path d="M4 4l16 16M20 4 4 20"/>',
+ whatsapp:'<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.5 2 2 3.5 4 4l1.2-1.1 1.8.8-.4 1.6c-3.5.3-7.2-3.3-6.9-6.9l1.6-.4.8 1.8z"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+ church:'<path d="M12 2v4M10 4h4M5 21V11l7-5 7 5v10M9 21v-5a3 3 0 0 1 6 0v5"/>',
+ chevL:'<path d="m15 6-6 6 6 6"/>',chevR:'<path d="m9 6 6 6-6 6"/>',close:'<path d="M6 6l12 12M18 6 6 18"/>'};
+const I=n=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IP[n]||''}</svg>`;
 
 function slugFromUrl(){
  const seg=location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0]||'';
  if(seg&&seg!=='parish-home'&&seg!=='/parish-home')return seg.toLowerCase();
  return (new URLSearchParams(location.search).get('p')||'').toLowerCase();
 }
+/* parishyetu.church/{parish}/{station}: a station's own website. */
+function stationFromUrl(){
+ const segs=location.pathname.replace(/^\/+|\/+$/g,'').split('/');
+ const s=segs[0]&&segs[0]!=='parish-home'?(segs[1]||''):(new URLSearchParams(location.search).get('s')||'');
+ return s.toLowerCase().replace(/[^a-z0-9_-]/g,'');
+}
 
 function stateView(title,body,o={}){
  document.title=title+' · PARISH YETU';
  root().innerHTML=`<header class="hd"><div class="wrap"><a class="id" href="/platform"><span class="logo" style="color:var(--ac)">${CROSS}</span><span><b>PARISH YETU</b><small>Catholic parishes online</small></span></a></div></header>
  <div class="state"><div class="box"><div style="color:var(--ac);display:flex;justify-content:center">${CROSS}</div><h1>${esc(title)}</h1><p>${body}</p>${o.dir?`<div class="card" style="margin-top:22px;text-align:left"><b style="font-size:17px">${esc(o.dir.name)}</b><div style="color:#5d6065;font-size:14.5px;margin-top:4px">${esc([o.dir.town,o.dir.county,o.dir.country].filter(Boolean).join(', '))}${o.dir.dioceseName?' · '+esc(o.dir.dioceseName):''}</div>${o.dir.phone?`<div style="margin-top:8px"><a href="tel:${esc(tel(o.dir.phone))}" style="color:var(--ac);font-weight:700">${esc(o.dir.phone)}</a></div>`:''}</div>`:''}
- <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px">${o.join?`<a class="btn p" href="/register?parish=${encodeURIComponent(o.join)}">Join this parish</a>`:''}<a class="btn" href="/home">Find a parish</a></div></div></div>
+ <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px">${o.join?`<a class="btn p" href="/register?parish=${encodeURIComponent(o.join)}${o.station?'&station='+encodeURIComponent(o.station):''}">${o.station?'Join this station':'Join this parish'}</a>`:''}<a class="btn" href="/home">Find a parish</a></div></div></div>
  <footer><div class="wrap"><div class="pw" style="margin-top:0;border-top:0;padding-top:0"><span>Powered by <a href="/platform">PARISH YETU</a></span></div></div></footer>`;
 }
 
@@ -168,6 +214,8 @@ async function run(){
   if(!ds)ds=await FB.db.doc('churchDirectory/'+pid).get();
   if(!ds.exists)return stateView('Parish not found','This parish is not listed on PARISH YETU.');
   const dir=ds.data();
+  const stKey=stationFromUrl();
+  if(stKey)return runStation(pid,slug,dir,stKey,preview);
   if(preview){
    const u=Auth.user();
    if(!u||!(u.role==='super'||u.parishId===pid))return stateView('Preview not available','Sign in as staff of this parish to preview its website.',{});
@@ -186,17 +234,48 @@ async function run(){
  }
 }
 
-function render(pid,slug,dir,site,preview){
+async function runStation(pid,slug,dir,key,preview){
+ let sd=await FB.db.doc('churchDirectory/'+pid+'/stations/'+key).get().catch(()=>null);
+ if(!sd||!sd.exists){const q=await FB.db.collection('churchDirectory').doc(pid).collection('stations').where('code','==',key.toUpperCase()).limit(1).get().catch(()=>null);sd=q&&!q.empty?q.docs[0]:null}
+ if(!sd)return stateView('Station not found',`This address does not belong to a station of ${esc(dir.name)}. <a href="/${esc(slug)}" style="color:var(--ac);font-weight:700">Visit the parish website</a>.`,{dir});
+ const stn={...sd.data(),id:sd.id};
+ const ctx={station:stn,parishName:dir.name,parishSlug:slug};
+ if(preview){
+  const u=Auth.user();
+  if(!u||!(u.role==='super'||(u.parishId===pid&&(u.role!=='station'||u.stationId===stn.id))))return stateView('Preview not available','Sign in as staff of this parish or a leader of this station to preview its website.');
+  const d=await FB.db.doc('parishes/'+pid+'/stations/'+stn.id+'/public/draft').get();
+  return render(pid,slug,dir,d.exists?d.data():{displayName:stn.name},true,ctx);
+ }
+ if(dir.status!=='active'||stn.status!=='active')return stateView(stn.name,'This station website is not available at the moment.',{dir});
+ let site=null;
+ try{const x=await FB.db.doc('parishes/'+pid+'/stations/'+stn.id+'/public/site').get();site=x.exists?x.data():null}catch(e){site=null}
+ if(!site||!site.published)return stateView(stn.name,`${esc(stn.name)} is a station of <b>${esc(dir.name)}</b>. Its website is being prepared. <a href="/${esc(slug)}" style="color:var(--ac);font-weight:700">Visit the parish website</a>.`,{dir,join:slug,station:stn.id});
+ render(pid,slug,dir,site,false,ctx);
+}
+
+function lightbox(items,i){
+ const el=document.createElement('div');el.className='lb';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+ const show=()=>{const g=items[i];el.innerHTML=`<button class="x" aria-label="Close">${I('close')}</button>${items.length>1?`<button class="nv l" aria-label="Previous photo">${I('chevL')}</button><button class="nv r" aria-label="Next photo">${I('chevR')}</button>`:''}<figure><img src="${esc(g.url)}" alt="${esc(g.caption||'Photo')}">${g.caption?`<p>${esc(g.caption)}</p>`:''}</figure>`;
+  el.querySelector('.x').onclick=close;const l=el.querySelector('.nv.l'),r=el.querySelector('.nv.r');if(l)l.onclick=e=>{e.stopPropagation();i=(i-1+items.length)%items.length;show()};if(r)r.onclick=e=>{e.stopPropagation();i=(i+1)%items.length;show()}};
+ const key=e=>{if(e.key==='Escape')close();if(e.key==='ArrowLeft'&&items.length>1){i=(i-1+items.length)%items.length;show()}if(e.key==='ArrowRight'&&items.length>1){i=(i+1)%items.length;show()}};
+ function close(){el.remove();document.removeEventListener('keydown',key)}
+ el.addEventListener('click',e=>{if(e.target===el)close()});document.addEventListener('keydown',key);show();document.body.appendChild(el);el.querySelector('.x').focus();
+}
+
+function render(pid,slug,dir,site,preview,ctx){
+ ctx=ctx||null;const stn=ctx&&ctx.station;
  const ac=ACCENTS[site.accent]||ACCENTS.burgundy;
  const rs=document.documentElement.style;rs.setProperty('--ac',ac[0]);rs.setProperty('--ac2',ac[1]);rs.setProperty('--ac-t',ac[2]);
  document.querySelector('meta[name="theme-color"]').setAttribute('content',ac[0]);
- const name=site.displayName||dir.name;
+ const name=site.displayName||(stn?stn.name:dir.name);
+ const home='/'+slug+(stn?'/'+String(stn.code||stn.id).toLowerCase():'');
+ const unit=stn?'station':'parish';
  const c=site.contact||{},soc=site.social||{},pr=site.priest||{};
  const logo=safeUrl(site.logoUrl),banner=safeUrl(site.bannerUrl);
  const place=c.location||[dir.town,dir.county,dir.country].filter(Boolean).join(', ');
- const canonical=(FB.siteBase||'https://parishyetu.church')+'/'+slug;
- document.title=name+(site.motto?' · '+site.motto:'');
- const desc=(site.about||site.welcome||(name+' — Catholic parish in '+place)).replace(/\s+/g,' ').slice(0,160);
+ const canonical=(FB.siteBase||'https://parishyetu.church')+home;
+ document.title=name+(stn?' · '+dir.name:'')+(site.motto?' · '+site.motto:'');
+ const desc=(site.about||site.welcome||(name+' — Catholic '+(stn?'station of '+dir.name:'parish')+' in '+place)).replace(/\s+/g,' ').slice(0,160);
  setMeta('description',desc);setMeta('og:title',name,1);setMeta('og:description',desc,1);setMeta('og:url',canonical,1);if(logo)setMeta('og:image',logo,1);
  let cl=document.querySelector('link[rel=canonical]');if(!cl){cl=document.createElement('link');cl.rel='canonical';document.head.appendChild(cl)}cl.href=canonical;
  if(logo){let fi=document.querySelector('link[rel=icon]');if(!fi){fi=document.createElement('link');fi.rel='icon';document.head.appendChild(fi)}fi.href=logo}
@@ -210,41 +289,53 @@ function render(pid,slug,dir,site,preview){
  const outs=(site.outstations||[]).filter(o=>o&&o.name);
  const mins=(site.ministries||[]).filter(m=>m&&m.name);
  const sermons=(site.sermons||[]).filter(s=>s&&s.title);
- const navs=[['about','About',on('about')&&(site.about||pr.show)],['mass','Mass times',on('mass')&&mass.length],['events','Events',on('events')&&events.length],['news','Announcements',on('announcements')&&ann.length],['contact','Contact',true]].filter(n=>n[2]);
- const socials=[['website','Website'],['facebook','Facebook'],['youtube','YouTube'],['instagram','Instagram'],['x','X'],['whatsapp','WhatsApp']].map(([k,l])=>{const u=safeUrl(soc[k]);return u?`<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener nofollow">${l}</a>`:''}).join('');
- const join=`/register?parish=${encodeURIComponent(slug)}`;
+ const gal=(site.gallery||[]).map(g=>({url:safeUrl(g&&g.url),caption:String((g&&g.caption)||'')})).filter(g=>g.url);
+ const navs=[['about','About',on('about')&&(site.about||pr.show)],['mass','Mass times',on('mass')&&mass.length],['events','Events',on('events')&&events.length],['news','Announcements',on('announcements')&&ann.length],['gallery','Gallery',on('gallery')&&gal.length],['contact','Contact',true]].filter(n=>n[2]);
+ const socials=[['website','Website','globe'],['facebook','Facebook','facebook'],['youtube','YouTube','youtube'],['instagram','Instagram','instagram'],['x','X','x'],['whatsapp','WhatsApp','whatsapp']].map(([k,l,n])=>{const u=safeUrl(soc[k]);return u?`<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener nofollow">${I(n)}${l}</a>`:''}).join('');
+ /* Join always opens account creation for THIS parish (and this station on a station website). */
+ const join=`/register?parish=${encodeURIComponent(slug)}${stn?'&station='+encodeURIComponent(stn.id):''}`;
+ const joinLabel=stn?'Join this station':'Join the parish';
  root().innerHTML=`${preview?'<div class="preview" role="status">Preview — this is your unpublished draft. Visitors do not see it until you publish.</div>':''}
- <header class="hd"><div class="wrap"><a class="id" href="/${esc(slug)}"><span class="logo" style="color:var(--ac)">${logo?`<img src="${esc(logo)}" alt="${esc(name)} logo">`:CROSS}</span><span><b>${esc(name)}</b>${site.motto?`<small>${esc(site.motto)}</small>`:''}</span></a>
+ <header class="hd"><div class="wrap"><a class="id" href="${esc(home)}"><span class="logo" style="color:var(--ac)">${logo?`<img src="${esc(logo)}" alt="${esc(name)} logo">`:CROSS}</span><span><b>${esc(name)}</b>${stn?`<span class="of">A station of ${esc(dir.name)}</span>`:site.motto?`<small>${esc(site.motto)}</small>`:''}</span></a>
   <button class="burger" id="burger" aria-label="Menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <nav id="nav" aria-label="Parish">${navs.map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}<a class="btn sm" href="/login" style="margin-left:6px">Member login</a><a class="btn sm p" href="${join}">Join the parish</a></nav></div></header>
+  <nav id="nav" aria-label="Parish">${navs.map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}${stn?`<a href="/${esc(slug)}">${esc(dir.name)}</a>`:''}<a class="btn sm" href="/login" style="margin-left:6px">${I('user')}Member login</a><a class="btn sm p" href="${join}">${joinLabel}</a></nav></div></header>
  <section class="hero">${banner?`<div class="bg" style="background-image:url('${esc(banner).replace(/'/g,'%27')}')"></div>`:''}<div class="wrap">
+  ${stn?`<div class="stamp">${I('church')}A station of&nbsp;<a href="/${esc(slug)}">${esc(dir.name)}</a></div>`:''}
   <div class="kick">${esc(dir.dioceseName||'Catholic Church')}${dir.deanery?' · '+esc(dir.deanery)+(/deanery/i.test(dir.deanery)?'':' Deanery'):''}</div>
   <h1>${esc(site.welcome||'Welcome to '+name)}</h1>
   ${site.motto?`<p class="motto">“${esc(site.motto)}”</p>`:''}
   ${site.about?`<p class="intro">${esc(site.about.length>220?site.about.slice(0,220).replace(/\s+\S*$/,'')+'…':site.about)}</p>`:''}
-  <div class="cta">${mass.length&&on('mass')?'<a class="btn w" href="#mass">Mass times</a>':''}<a class="btn ${mass.length&&on('mass')?'o':'w'}" href="${join}">Join the parish</a><a class="btn o" href="#contact">Visit us</a></div>
-  <div class="meta">${place?`<span>📍 ${esc(place)}</span>`:''}${site.patron?`<span>✝ Patron: ${esc(site.patron)}</span>`:''}</div></div></section>
+  <div class="cta">${mass.length&&on('mass')?'<a class="btn w" href="#mass">Mass times</a>':''}<a class="btn ${mass.length&&on('mass')?'o':'w'}" href="${join}">${joinLabel}</a><a class="btn o" href="#contact">${I('pin')}Visit us</a></div>
+  <div class="meta">${place?`<span>${I('pin')}${esc(place)}</span>`:''}${site.patron?`<span>${I('cross')}Patron: ${esc(site.patron)}</span>`:''}</div></div></section>
  ${on('about')&&(site.about||pr.show||site.patron)?`<section class="s" id="about"><div class="wrap two rv"><div><div class="sh"><div class="kick">About us</div><h2>${esc(name)}</h2></div><div class="prose">${esc(site.about||'')}</div></div>
-  <div class="card facts">${pr.show&&pr.name?`<div><small>${esc(pr.title||'Parish Priest')}</small><b>${esc(pr.name)}</b></div>`:''}${site.patron?`<div><small>Patron</small><b>${esc(site.patron)}</b></div>`:''}${dir.dioceseName?`<div><small>Diocese</small><b>${esc(dir.dioceseName)}</b></div>`:''}${dir.deanery?`<div><small>Deanery</small><b>${esc(dir.deanery)}</b></div>`:''}${outs.length&&on('outstations')?`<div><small>Outstations</small><b>${outs.length}</b></div>`:''}</div></div></section>`:''}
+  <div class="card facts">${stn?`<div><small>Parish</small><b><a href="/${esc(slug)}" style="color:var(--ac)">${esc(dir.name)}</a></b></div>`:''}${pr.show&&pr.name?`<div><small>${esc(pr.title||(stn?'Station Chairperson':'Parish Priest'))}</small><b>${esc(pr.name)}</b></div>`:''}${site.patron?`<div><small>Patron</small><b>${esc(site.patron)}</b></div>`:''}${dir.dioceseName?`<div><small>Diocese</small><b>${esc(dir.dioceseName)}</b></div>`:''}${dir.deanery?`<div><small>Deanery</small><b>${esc(dir.deanery)}</b></div>`:''}${outs.length&&on('outstations')?`<div><small>Outstations</small><b>${outs.length}</b></div>`:''}</div></div></section>`:''}
  ${on('mass')&&mass.length?`<section class="s alt" id="mass"><div class="wrap rv"><div class="sh"><div class="kick">Celebrate with us</div><h2>Mass times</h2></div><div class="mass">${days.map(d=>`<div class="card"><div class="day">${esc(d)}</div><ul>${byDay[d].sort((a,b)=>String(a.time).localeCompare(String(b.time))).map(m=>`<li><b>${fmtTime(m.time)}</b><span>${esc([m.language,m.place].filter(Boolean).join(' · '))}${m.note?' — '+esc(m.note):''}</span></li>`).join('')}</ul></div>`).join('')}</div></div></section>`:''}
- ${on('events')&&events.length?`<section class="s" id="events"><div class="wrap rv"><div class="sh"><div class="kick">Parish life</div><h2>Upcoming events</h2></div><div class="grid">${events.slice(0,9).map(e=>`<article class="card ev">${e.date?`<span class="date">${fmtDate(e.date)}${e.time?' · '+fmtTime(e.time):''}</span>`:''}<h3>${esc(e.title)}</h3>${e.description?`<p>${esc(e.description)}</p>`:''}${e.venue?`<div class="where">📍 ${esc(e.venue)}</div>`:''}</article>`).join('')}</div></div></section>`:''}
+ ${on('events')&&events.length?`<section class="s" id="events"><div class="wrap rv"><div class="sh"><div class="kick">Parish life</div><h2>Upcoming events</h2></div><div class="grid">${events.slice(0,9).map(e=>`<article class="card ev">${e.date?`<span class="date">${fmtDate(e.date)}${e.time?' · '+fmtTime(e.time):''}</span>`:''}<h3>${esc(e.title)}</h3>${e.description?`<p>${esc(e.description)}</p>`:''}${e.venue?`<div class="where">${I('pin')}${esc(e.venue)}</div>`:''}</article>`).join('')}</div></div></section>`:''}
  ${on('announcements')&&ann.length?`<section class="s alt" id="news"><div class="wrap rv"><div class="sh"><div class="kick">Notices</div><h2>Announcements</h2></div><div class="grid">${ann.slice(0,9).map(a=>`<article class="card an">${a.date?`<span class="mini" style="font-size:12.5px;font-weight:800;color:var(--grey)">${fmtDate(a.date)}</span>`:''}<h3>${esc(a.title)}</h3>${a.body?`<p>${esc(a.body)}</p>`:''}</article>`).join('')}</div></div></section>`:''}
+ ${on('gallery')&&gal.length?`<section class="s" id="gallery"><div class="wrap rv"><div class="sh"><div class="kick">Moments</div><h2>Photo gallery</h2></div><div class="gal">${gal.map((g,i)=>`<button type="button" data-g="${i}" aria-label="Open photo${g.caption?': '+esc(g.caption):''}"><img src="${esc(g.url)}" alt="${esc(g.caption||name+' photo')}" loading="lazy" decoding="async">${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</button>`).join('')}</div></div></section>`:''}
+ ${!stn?`<section class="s alt hide" id="stations"><div class="wrap rv"><div class="sh"><div class="kick">Our stations</div><h2>Stations of ${esc(name)}</h2></div><div class="grid stn" id="stnlist"></div></div></section>`:''}
  ${on('ministries')&&mins.length?`<section class="s"><div class="wrap rv"><div class="sh"><div class="kick">Get involved</div><h2>Ministries and groups</h2></div><div class="chips">${mins.map(m=>`<span class="chip" ${m.description?`title="${esc(m.description)}"`:''}>${esc(m.name)}</span>`).join('')}</div></div></section>`:''}
  ${on('outstations')&&outs.length?`<section class="s ${mins.length?'alt':''}"><div class="wrap rv"><div class="sh"><div class="kick">Our communities</div><h2>Outstations</h2></div><div class="grid">${outs.map(o=>`<div class="card"><b>${esc(o.name)}</b>${o.location?`<div style="color:#5d6065;font-size:14px">${esc(o.location)}</div>`:''}</div>`).join('')}</div></div></section>`:''}
  ${on('sermons')&&sermons.length?`<section class="s"><div class="wrap rv"><div class="sh"><div class="kick">Reflections</div><h2>Homilies and resources</h2></div><div class="grid">${sermons.slice(0,6).map(s=>{const u=safeUrl(s.url);return `<article class="card an"><span style="font-size:12.5px;font-weight:800;color:var(--grey)">${fmtDate(s.date)}${s.preacher?' · '+esc(s.preacher):''}</span><h3>${esc(s.title)}</h3>${s.scripture?`<p><i>${esc(s.scripture)}</i></p>`:''}${s.summary?`<p>${esc(s.summary)}</p>`:''}${u?`<a class="btn sm" style="margin-top:10px" href="${esc(u)}" target="_blank" rel="noopener nofollow">Open</a>`:''}</article>`}).join('')}</div></div></section>`:''}
- <section class="s" id="join"><div class="wrap rv"><div class="join"><div><h2>Make ${esc(name)} your parish home</h2><p>Register as a member to stay connected with Mass schedules, announcements, your family record and parish requests.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn w" href="${join}">Join the parish</a><a class="btn o" href="/login">Member login</a></div></div></div></section>
- <section class="s alt" id="contact"><div class="wrap two rv"><div><div class="sh"><div class="kick">Find us</div><h2>Contact the parish</h2></div><div class="contact">
-  ${place||c.address?`<div>📍 ${esc([c.address,place].filter(Boolean).join(', '))}</div>`:''}
-  ${c.phone?`<div>📞 <a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a></div>`:''}
-  ${c.email?`<div>✉️ <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>`:''}
-  ${c.officeHours?`<div>🕘 Office hours: ${esc(c.officeHours)}</div>`:''}
-  ${safeUrl(c.mapUrl)?`<div><a class="btn sm" href="${esc(safeUrl(c.mapUrl))}" target="_blank" rel="noopener nofollow">Open in maps</a></div>`:''}
+ <section class="s" id="join"><div class="wrap rv"><div class="join"><div><h2>Make ${esc(name)} your ${unit} home</h2><p>Create your member account${stn?' at '+esc(name)+' ('+esc(dir.name)+')':''} to stay connected with Mass schedules, announcements, your family tree and ${unit} requests.</p></div><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn w" href="${join}">${joinLabel}</a><a class="btn o" href="/login">${I('user')}Member login</a></div></div></div></section>
+ <section class="s alt" id="contact"><div class="wrap two rv"><div><div class="sh"><div class="kick">Find us</div><h2>Contact the ${unit}</h2></div><div class="contact">
+  ${place||c.address?`<div>${I('pin')}<span>${esc([c.address,place].filter(Boolean).join(', '))}</span></div>`:''}
+  ${c.phone?`<div>${I('phone')}<a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a></div>`:''}
+  ${c.email?`<div>${I('mail')}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a></div>`:''}
+  ${c.officeHours?`<div>${I('clock')}<span>Office hours: ${esc(c.officeHours)}</span></div>`:''}
+  ${safeUrl(c.mapUrl)?`<div><a class="btn sm" href="${esc(safeUrl(c.mapUrl))}" target="_blank" rel="noopener nofollow">${I('map')}Open in maps</a></div>`:''}
   ${socials?`<div class="soc">${socials}</div>`:''}</div></div>
-  <div class="card facts"><div><small>Parish</small><b>${esc(name)}</b></div>${dir.dioceseName?`<div><small>Diocese</small><b>${esc(dir.dioceseName)}</b></div>`:''}${mass.length?`<div><small>Next step</small><b>Join us for Mass this ${esc(days[0]||'Sunday')}</b></div>`:''}</div></div></section>
+  <div class="card facts"><div><small>${stn?'Station':'Parish'}</small><b>${esc(name)}</b></div>${stn?`<div><small>Parish</small><b>${esc(dir.name)}</b></div>`:''}${dir.dioceseName?`<div><small>Diocese</small><b>${esc(dir.dioceseName)}</b></div>`:''}${mass.length?`<div><small>Next step</small><b>Join us for Mass this ${esc(days[0]||'Sunday')}</b></div>`:''}</div></div></section>
  <footer><div class="wrap"><div class="cols"><div><b style="font-size:16px">${esc(name)}</b>${site.motto?`<div style="font-style:italic;margin-top:4px">${esc(site.motto)}</div>`:''}<div style="margin-top:10px">${esc([c.address,place].filter(Boolean).join(', '))}</div></div>
   <div><b>Contact</b><div style="margin-top:8px;display:grid;gap:4px">${c.phone?`<a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a>`:''}${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}</div></div>
-  <div><b>Parish</b><div style="margin-top:8px;display:grid;gap:4px"><a href="${join}">Join the parish</a><a href="/login">Member login</a>${navs.filter(n=>n[0]!=='contact').map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}</div></div></div>
-  <div class="pw"><span>© ${new Date().getFullYear()} ${esc(name)}</span><span>Powered by <a href="/platform">PARISH YETU</a></span></div></div></footer>`;
+  <div><b>${stn?'Station':'Parish'}</b><div style="margin-top:8px;display:grid;gap:4px">${stn?`<a href="/${esc(slug)}">${esc(dir.name)} website</a>`:''}<a href="${join}">${joinLabel}</a><a href="/login">Member login</a>${navs.filter(n=>n[0]!=='contact').map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}</div></div></div>
+  <div class="pw"><span>© ${new Date().getFullYear()} ${esc(name)}${stn?' · a station of '+esc(dir.name):''}</span><span>Powered by <a href="/platform">PARISH YETU</a></span></div></div></footer>`;
+ document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>lightbox(gal,+b.dataset.g));
+ if(!stn)FB.db.collection('churchDirectory').doc(pid).collection('stations').where('status','==','active').get().then(q=>{
+  const list=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));const sec=document.getElementById('stations'),host=document.getElementById('stnlist');if(!list.length||!host)return;
+  host.innerHTML=list.map(x=>{const h='/'+slug+'/'+String(x.code||x.id).toLowerCase();return `<div class="card"><b style="font-size:16.5px;color:var(--obs)">${esc(x.name)}</b>${x.location?`<div style="color:#5d6065;font-size:14px;display:flex;gap:6px;align-items:center">${I('pin')}${esc(x.location)}</div>`:''}<div class="act">${x.websitePublished?`<a class="btn sm" href="${esc(h)}">${I('globe')}Visit website</a>`:''}<a class="btn sm p" href="/register?parish=${encodeURIComponent(slug)}&station=${encodeURIComponent(x.id)}">Join this station</a></div></div>`}).join('');
+  sec.classList.remove('hide');sec.querySelectorAll('.rv').forEach(e=>e.classList.add('in'));const nv=document.getElementById('nav'),ct=nv&&nv.querySelector('a[href="#contact"]');if(ct)ct.insertAdjacentHTML('beforebegin','<a href="#stations">Stations</a>');
+ }).catch(()=>{});
  const b=document.getElementById('burger'),n=document.getElementById('nav');
  b.onclick=()=>{const o=n.classList.toggle('open');b.setAttribute('aria-expanded',o)};
  n.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{n.classList.remove('open');b.setAttribute('aria-expanded','false')}));

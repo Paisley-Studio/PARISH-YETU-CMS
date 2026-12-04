@@ -151,6 +151,7 @@ body{background:var(--ivory)}
       <label for="cq">Your church</label>
       <input class="inp" id="cq" type="search" placeholder="Search by parish, diocese or town…" autocomplete="off" aria-haspopup="listbox" aria-expanded="false">
       <div class="chosen" id="chosen"></div>
+      <div class="fl hide" id="stwrap" style="margin-top:12px"><label for="stsel">Your station</label><select class="inp" id="stsel"><option value="">Main parish church (HQ)</option></select><small style="display:block;color:#7d7c76;margin-top:4px">If you worship at one of this parish's stations, choose it so your station leaders can serve you.</small></div>
       <div class="cres" id="cres" role="listbox"></div>
       <p class="fh" id="cmsg">Loading churches…</p>
     </div>
@@ -243,6 +244,24 @@ body{background:var(--ivory)}
    $('#chosen').classList.add('show');
    cq.value = c.name;
    closeList();
+   loadStations(c);
+ };
+
+ /* The parish's stations come from the public station directory. ?station={code} pre-selects one. */
+ let wantStation = (new URLSearchParams(location.search).get('station') || '').toLowerCase();
+ const loadStations = async c => {
+   const w = $('#stwrap'), sel2 = $('#stsel');
+   sel2.innerHTML = '<option value="">Main parish church (HQ)</option>'; w.classList.add('hide');
+   try {
+     const ss = await FB.db.collection('churchDirectory').doc(c.id).collection('stations').where('status', '==', 'active').get();
+     if (!sel || sel.id !== c.id) return;
+     const list = ss.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+     if (!list.length) return;
+     sel2.innerHTML += list.map(x => `<option value="${esc(x.id)}">${esc(x.name)}${x.location ? ' — ' + esc(x.location) : ''}</option>`).join('');
+     const hit = wantStation && list.find(x => x.id === wantStation || String(x.code || '').toLowerCase() === wantStation);
+     if (hit) { sel2.value = hit.id; $('#chosen').textContent = 'Joining: ' + hit.name + ' · ' + c.name; }
+     w.classList.remove('hide');
+   } catch (e) { console.warn('Stations could not be loaded', e); }
  };
 
  const draw = () => {
@@ -308,8 +327,8 @@ body{background:var(--ivory)}
    b.disabled = true; b.textContent = 'Creating your membership…';
    try {
      const u = finish
-       ? await Auth.finishRegistration({ name, phone, parishId: sel.id })
-       : await Auth.register({ name, email, phone, password: pw, parishId: sel.id });
+       ? await Auth.finishRegistration({ name, phone, parishId: sel.id, stationId: $('#stsel').value })
+       : await Auth.register({ name, email, phone, password: pw, parishId: sel.id, stationId: $('#stsel').value });
      UI.toast('Welcome to ' + sel.name + ', ' + u.name.split(' ')[0]);
      setTimeout(() => location.href = u.landing, 700);
    } catch (x) {
@@ -329,7 +348,7 @@ body{background:var(--ivory)}
    b.disabled = true; b.innerHTML = 'Connecting to Google…';
    try {
      const phone = ($('#ph') && $('#ph').value.trim()) || '';
-     await Auth.registerWithGoogle({ parishId: sel.id, phone });
+     await Auth.registerWithGoogle({ parishId: sel.id, phone, stationId: $('#stsel').value });
      UI.toast('Welcome to ' + sel.name + '!');
      setTimeout(() => location.href = Auth.user().landing, 600);
    } catch (x) {
@@ -370,7 +389,7 @@ body{background:var(--ivory)}
   function finish(){
     if(cleared) return;
     cleared = true;
-    var wait = Math.max(0, 600 - (Date.now() - start));
+    var wait = 0;
     setTimeout(function(){
       if(!el.parentNode) return;
       el.classList.add('hide');

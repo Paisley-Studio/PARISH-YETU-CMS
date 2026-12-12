@@ -742,7 +742,11 @@ const Stats={
  budgetActual:c=>sum(DB.c('expenses').filter(e=>e.category===c&&(e.status==='Paid'||e.status==='Approved')),e=>e.amount),
  personGiving:id=>sum(DB.c('giving').filter(g=>g.personId===id&&String(g.date||'').startsWith(String(new Date().getFullYear()))),g=>g.amount),
  person:id=>DB.get('parishioners',id),
- sccName:id=>(DB.get('sccs',id)||{}).name||'—',
+ sccPlace:s=>s&&s.stationId?(s.venue||'Station'):'Main Church',
+ sccLabel:s=>s?s.name+' · '+Stats.sccPlace(s):'—',
+ sccName:id=>Stats.sccLabel(DB.get('sccs',id)),
+ /* SCC dropdown: grouped by place (Main Church first), "St. Peter · St. Martin - Njoro" so same-named SCCs are told apart. */
+ sccOpts:()=>DB.c('sccs').slice().sort((a,b)=>(a.stationId?1:0)-(b.stationId?1:0)||Stats.sccPlace(a).localeCompare(Stats.sccPlace(b))||a.name.localeCompare(b.name)).map(s=>({v:s.id,l:Stats.sccLabel(s)})),
  famName:id=>(DB.get('families',id)||{}).name||'—'
 };
 

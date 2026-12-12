@@ -341,7 +341,7 @@ const u=Auth.user();
 let T;
 
 const famOpts=()=>DB.c('families').map(f=>({v:f.id,l:f.name}));
-const sccOpts=()=>DB.c('sccs').map(s=>({v:s.id,l:s.name}));
+const sccOpts=()=>Stats.sccOpts();
 const outstations=()=>{
   const list=DB.load().parish.outstations||[];
   return list.length?list:['Main Church'];

@@ -204,6 +204,29 @@ try {
   await waitFor(`!document.body.innerText.includes('Waiting for approval (1)')`, 'approved');
   step('the parish office approves the applicant with the requested role (busy button, no double submit)');
 
+  await go('/scc');
+  await waitFor(`[...document.querySelectorAll('[data-g] h3')].some(h=>h.textContent==="St. Peter's Station") && !!document.querySelector('[data-add="peter-01"]')`, 'SCC page lists stations as headings');
+  await sleep(1500); await js(`(()=>{const b=[...document.querySelectorAll('.modal .btn')].find(x=>x.textContent.trim()==='Later');if(b)b.click();return true})()`);
+  for (const [nm, at] of [['St. Jude', 'peter-01'], ['St. Jude', ''], ['St. Rita', 'peter-01']]) {
+    await waitFor(`!document.querySelector('.modal') && !!document.querySelector('[data-add="${at}"]')`, 'Add SCC button'); await js(`document.querySelector('[data-add="${at}"]').click();true`);
+    await waitFor(`!!document.querySelector('.modal [name=stationId]')`, 'SCC form');
+    assert.equal(await js(`document.querySelector('.modal [name=stationId]').value`), at, 'station pre-selected in the SCC form');
+    await js(`document.querySelector('.modal [name=name]').value=${JSON.stringify(nm)};document.querySelector('.modal .mf .btn.p').click();true`);
+    await waitFor(`!document.querySelector('.modal [name=stationId]')`, nm + ' created');
+  }
+  const grouped = await waitFor(`(()=>{const o={};document.querySelectorAll('[data-g] .card').forEach(c=>{const h=c.querySelector('h3');if(h)o[h.textContent]=[...c.querySelectorAll('tbody tr')].map(r=>r.children[1].querySelector('.cell>div:last-child').childNodes[0].textContent.trim())});return o['St. Peter\\'s Station']&&o['St. Peter\\'s Station'].length===2&&o})()`, 'SCCs under their station');
+  assert.deepEqual(grouped["St. Peter's Station"], ['St. Jude', 'St. Rita']);
+  assert.deepEqual(Object.entries(grouped).find(([k]) => k.includes('Main Church (HQ)'))[1], ['St. Jude'], 'same name kept apart at HQ');
+  assert.ok(Object.keys(grouped)[0].includes('Main Church (HQ)'), 'Main Church listed first');
+  await waitFor(`!document.querySelector('.modal') && !!document.querySelector('[data-add="peter-01"]')`, 'Add SCC button'); await js(`document.querySelector('[data-add="peter-01"]').click();true`);
+  await waitFor(`!!document.querySelector('.modal [name=stationId]')`, 'SCC form');
+  await js(`document.querySelector('.modal [name=name]').value='st. jude';document.querySelector('.modal .mf .btn.p').click();true`);
+  await waitFor(`document.body.innerText.includes('already has an SCC called')`, 'duplicate at the same station refused');
+  await js(`document.querySelector('.modal .mf .btn:not(.p)').click();true`);
+  await shot('3b-scc-by-station');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(400); await shot('3c-scc-by-station-desktop'); await cdp('Emulation.clearDeviceMetricsOverride', {});
+  step('SCC page: one heading per station with its SCCs under it; HQ first; same name allowed at another station, not twice at one');
+
   await go('/website?station=peter-01');
   await waitFor(`document.body.innerText.includes('/st-marys-parish-thika/peter-01') && document.body.innerText.includes('Photo gallery') && document.body.innerText.includes('Publish website')`, 'station website editor');
   await js(`(()=>{const b=[...document.querySelectorAll('.tabs button')].find(x=>x.textContent==='Photo gallery');b.click();return true})()`);

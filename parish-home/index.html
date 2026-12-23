@@ -12,9 +12,13 @@
 <meta property="og:site_name" content="PARISH YETU">
 <meta property="og:title" content="Parish · PARISH YETU">
 <meta name="theme-color" content="#6E1725">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
+@font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{--ac:#6E1725;--ac2:#4A0E18;--ac-t:#F3E6E8;--gold:#C9A227;--ivory:#F7F3E8;--ivory2:#FBF9F3;--obs:#111315;--ink:#23262A;--grey:#7d7c76;--line:#E8E5DD;--r:16px;--max:1140px;--sh:0 1px 2px rgba(17,19,21,.05),0 10px 30px rgba(17,19,21,.07)}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
@@ -133,19 +137,24 @@ footer .pw{margin-top:30px;padding-top:18px;border-top:1px solid #2a2d31;display
 </style></head><body>
 <div id="root"><div class="skel" role="status" aria-label="Loading parish website"><i></i></div></div>
 
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script>window.PARISHOS_PUBLIC=true</script>
-<script defer src="/js/firebase-config.js"></script>
-<script defer src="/js/firebase-init.js"></script>
-<script defer src="/js/core.js"></script>
+<script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
+<script defer src="/js/public.js?v=788e3aac36"></script>
 <script defer>
 (function(){
 'use strict';
 /* One shell renders every parish website. The slug only selects WHICH public record to show;
    Firestore Security Rules decide what is readable (published, verified, active parishes only). */
-var tries=0;(function wait(){if(typeof Boot!=='undefined'&&Boot.ready)return run();if(++tries>200)return;setTimeout(wait,50)})();
+document.addEventListener('DOMContentLoaded',run);
+const esc=s=>Pub.esc(s);
+const BASE='https://www.parishyetu.church';
+/* Visitors read over REST (js/public.js). Only the staff draft preview needs a signed-in session, so only it loads the Firebase SDK. */
+let read=p=>Pub.get(p);
+async function signedInReader(){
+ window.PARISHOS_PUBLIC=true;
+ await Promise.all(SDK.map(u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.async=false;e.onload=ok;e.onerror=()=>no(new Error('Could not load '+u));document.head.appendChild(e)})));
+ await Boot.ready;read=p=>FB.db.doc(p).get();
+}
+const SDK=['/js/vendor/firebase-10.14.1.js?v=78fb9a123e','/js/firebase-init.js?v=66261f388b','/js/core.js?v=ce09851edf'];
 
 const ACCENTS={burgundy:['#6E1725','#4A0E18','#F3E6E8'],navy:['#182A3A','#0E1A25','#E3E9EE'],green:['#1E6B4F','#123F2F','#E1EFE9'],gold:['#8A6D12','#5E4A0B','#F6EFD3'],purple:['#5B3A7A','#3A244F','#ECE5F3'],teal:['#0E7490','#0A4F62','#DDF0F4']};
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Weekdays','Holy days'];
@@ -187,7 +196,7 @@ function stationFromUrl(){
 }
 
 function stateView(title,body,o={}){
- document.title=title+' · PARISH YETU';
+ document.title=title+' · PARISH YETU';setMeta('robots','noindex'); // not found / not published: keep out of search results
  root().innerHTML=`<header class="hd"><div class="wrap"><a class="id" href="/platform"><span class="logo" style="color:var(--ac)">${CROSS}</span><span><b>PARISH YETU</b><small>Catholic parishes online</small></span></a></div></header>
  <div class="state"><div class="box"><div style="color:var(--ac);display:flex;justify-content:center">${CROSS}</div><h1>${esc(title)}</h1><p>${body}</p>${o.dir?`<div class="card" style="margin-top:22px;text-align:left"><b style="font-size:17px">${esc(o.dir.name)}</b><div style="color:#5d6065;font-size:14.5px;margin-top:4px">${esc([o.dir.town,o.dir.county,o.dir.country].filter(Boolean).join(', '))}${o.dir.dioceseName?' · '+esc(o.dir.dioceseName):''}</div>${o.dir.phone?`<div style="margin-top:8px"><a href="tel:${esc(tel(o.dir.phone))}" style="color:var(--ac);font-weight:700">${esc(o.dir.phone)}</a></div>`:''}</div>`:''}
  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:24px">${o.join?`<a class="btn p" href="/register?parish=${encodeURIComponent(o.join)}${o.station?'&station='+encodeURIComponent(o.station):''}">${o.station?'Join this station':'Join this parish'}</a>`:''}<a class="btn" href="/home">Find a parish</a></div></div></div>
@@ -195,23 +204,24 @@ function stateView(title,body,o={}){
 }
 
 async function run(){
- await Boot.ready;
- if(!window.FB||!FB.ok)return stateView('This website is temporarily unavailable','Please try again shortly.');
  let slug=slugFromUrl();
  if(!/^[a-z0-9][a-z0-9-]{1,79}$/.test(slug))return stateView('Parish not found','This address does not belong to a parish on PARISH YETU. Check the link, or search for the parish in the directory.');
  const preview=new URLSearchParams(location.search).get('preview')==='1';
  try{
-  let s=await FB.db.doc('slugs/'+slug).get();
+  if(preview)await signedInReader();
+  /* A parish's id normally equals its address: ask for everything at once and re-read only when it differs. */
+  const site0=preview?null:read('parishes/'+slug+'/public/site').catch(()=>null),ds0=read('churchDirectory/'+slug);ds0.catch(()=>{});
+  const first=slug;let s=await read('slugs/'+slug);
   if(s.exists&&s.data().redirectTo){ // a parish address that was changed keeps working
-   slug=s.data().redirectTo;history.replaceState(null,'','/'+slug+location.search+location.hash);s=await FB.db.doc('slugs/'+slug).get();
+   slug=s.data().redirectTo;history.replaceState(null,'','/'+slug+location.search+location.hash);s=await read('slugs/'+slug);
   }
   let pid=s.exists?s.data().parishId:'',ds=null;
   if(!pid){ // parishes listed before web addresses existed: their directory id is their address
-   ds=await FB.db.doc('churchDirectory/'+slug).get();
+   ds=slug===first?await ds0:await read('churchDirectory/'+slug);
    if(ds.exists){const own=ds.data().slug;if(own&&own!==slug){location.replace('/'+own+location.search+location.hash);return}pid=slug}
   }
   if(!pid)return stateView('Parish not found','This address does not belong to a parish on PARISH YETU. Check the link, or search for the parish in the directory.');
-  if(!ds)ds=await FB.db.doc('churchDirectory/'+pid).get();
+  if(!ds)ds=pid===first?await ds0:await read('churchDirectory/'+pid);
   if(!ds.exists)return stateView('Parish not found','This parish is not listed on PARISH YETU.');
   const dir=ds.data();
   const stKey=stationFromUrl();
@@ -219,13 +229,13 @@ async function run(){
   if(preview){
    const u=Auth.user();
    if(!u||!(u.role==='super'||u.parishId===pid))return stateView('Preview not available','Sign in as staff of this parish to preview its website.',{});
-   const d=await FB.db.doc('parishes/'+pid+'/public/draft').get();
+   const d=await read('parishes/'+pid+'/public/draft');
    return render(pid,slug,dir,d.exists?d.data():{},true);
   }
   if(dir.status==='pending')return stateView(dir.name,'This parish has registered on PARISH YETU and its website will open once the parish has been verified.',{dir});
   if(dir.status!=='active')return stateView('This parish website is unavailable','The website of this parish is not available at the moment.');
   let site=null;
-  try{const x=await FB.db.doc('parishes/'+pid+'/public/site').get();site=x.exists?x.data():null}catch(e){site=null}
+  try{const x=pid===first?await site0:await read('parishes/'+pid+'/public/site');site=x&&x.exists?x.data():null}catch(e){site=null}
   if(!site||!site.published)return stateView(dir.name,'The parish website is being prepared. In the meantime you can contact the parish or join it as a member.',{dir,join:slug});
   render(pid,slug,dir,site,false);
  }catch(e){
@@ -235,20 +245,20 @@ async function run(){
 }
 
 async function runStation(pid,slug,dir,key,preview){
- let sd=await FB.db.doc('churchDirectory/'+pid+'/stations/'+key).get().catch(()=>null);
- if(!sd||!sd.exists){const q=await FB.db.collection('churchDirectory').doc(pid).collection('stations').where('code','==',key.toUpperCase()).limit(1).get().catch(()=>null);sd=q&&!q.empty?q.docs[0]:null}
+ let sd=await read('churchDirectory/'+pid+'/stations/'+key).catch(()=>null);
+ if(!sd||!sd.exists){const q=await Pub.where('churchDirectory/'+pid,'stations','code',key.toUpperCase(),1).catch(()=>[]);sd=q[0]||null}
  if(!sd)return stateView('Station not found',`This address does not belong to a station of ${esc(dir.name)}. <a href="/${esc(slug)}" style="color:var(--ac);font-weight:700">Visit the parish website</a>.`,{dir});
  const stn={...sd.data(),id:sd.id};
  const ctx={station:stn,parishName:dir.name,parishSlug:slug};
  if(preview){
   const u=Auth.user();
   if(!u||!(u.role==='super'||(u.parishId===pid&&(u.role!=='station'||u.stationId===stn.id))))return stateView('Preview not available','Sign in as staff of this parish or a leader of this station to preview its website.');
-  const d=await FB.db.doc('parishes/'+pid+'/stations/'+stn.id+'/public/draft').get();
+  const d=await read('parishes/'+pid+'/stations/'+stn.id+'/public/draft');
   return render(pid,slug,dir,d.exists?d.data():{displayName:stn.name},true,ctx);
  }
  if(dir.status!=='active'||stn.status!=='active')return stateView(stn.name,'This station website is not available at the moment.',{dir});
  let site=null;
- try{const x=await FB.db.doc('parishes/'+pid+'/stations/'+stn.id+'/public/site').get();site=x.exists?x.data():null}catch(e){site=null}
+ try{const x=await read('parishes/'+pid+'/stations/'+stn.id+'/public/site');site=x.exists?x.data():null}catch(e){site=null}
  if(!site||!site.published)return stateView(stn.name,`${esc(stn.name)} is a station of <b>${esc(dir.name)}</b>. Its website is being prepared. <a href="/${esc(slug)}" style="color:var(--ac);font-weight:700">Visit the parish website</a>.`,{dir,join:slug,station:stn.id});
  render(pid,slug,dir,site,false,ctx);
 }
@@ -273,11 +283,13 @@ function render(pid,slug,dir,site,preview,ctx){
  const c=site.contact||{},soc=site.social||{},pr=site.priest||{};
  const logo=safeUrl(site.logoUrl),banner=safeUrl(site.bannerUrl);
  const place=c.location||[dir.town,dir.county,dir.country].filter(Boolean).join(', ');
- const canonical=(FB.siteBase||'https://parishyetu.church')+home;
+ const canonical=BASE+home;
  document.title=name+(stn?' · '+dir.name:'')+(site.motto?' · '+site.motto:'');
  const desc=(site.about||site.welcome||(name+' — Catholic '+(stn?'station of '+dir.name:'parish')+' in '+place)).replace(/\s+/g,' ').slice(0,160);
- setMeta('description',desc);setMeta('og:title',name,1);setMeta('og:description',desc,1);setMeta('og:url',canonical,1);if(logo)setMeta('og:image',logo,1);
+ setMeta('description',desc);setMeta('og:title',name,1);setMeta('og:description',desc,1);setMeta('og:url',canonical,1);setMeta('og:image',banner||logo||BASE+'/og-image.png',1);if(preview)setMeta('robots','noindex');
  let cl=document.querySelector('link[rel=canonical]');if(!cl){cl=document.createElement('link');cl.rel='canonical';document.head.appendChild(cl)}cl.href=canonical;
+ if(!preview){const ld=document.createElement('script');ld.type='application/ld+json';ld.textContent=JSON.stringify({'@context':'https://schema.org','@type':'CatholicChurch','@id':canonical+'#church',name,url:canonical,description:desc,image:banner||logo||undefined,logo:logo||undefined,telephone:c.phone||undefined,email:c.email||undefined,
+  address:{'@type':'PostalAddress',streetAddress:c.address||undefined,addressLocality:dir.town||undefined,addressRegion:dir.county||undefined,addressCountry:dir.country||'KE'},sameAs:Object.values(soc).map(safeUrl).filter(Boolean),parentOrganization:stn?{'@type':'CatholicChurch',name:dir.name,url:BASE+'/'+slug}:undefined});document.head.appendChild(ld)}
  if(logo){let fi=document.querySelector('link[rel=icon]');if(!fi){fi=document.createElement('link');fi.rel='icon';document.head.appendChild(fi)}fi.href=logo}
  const sec=site.sections||{};const on=k=>sec[k]!==false;
  const today=new Date().toISOString().slice(0,10);
@@ -331,8 +343,8 @@ function render(pid,slug,dir,site,preview,ctx){
   <div><b>${stn?'Station':'Parish'}</b><div style="margin-top:8px;display:grid;gap:4px">${stn?`<a href="/${esc(slug)}">${esc(dir.name)} website</a>`:''}<a href="${join}">${joinLabel}</a><a href="/login">Member login</a>${navs.filter(n=>n[0]!=='contact').map(n=>`<a href="#${n[0]}">${n[1]}</a>`).join('')}</div></div></div>
   <div class="pw"><span>© ${new Date().getFullYear()} ${esc(name)}${stn?' · a station of '+esc(dir.name):''}</span><span>Powered by <a href="/platform">PARISH YETU</a></span></div></div></footer>`;
  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>lightbox(gal,+b.dataset.g));
- if(!stn)FB.db.collection('churchDirectory').doc(pid).collection('stations').where('status','==','active').get().then(q=>{
-  const list=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));const sec=document.getElementById('stations'),host=document.getElementById('stnlist');if(!list.length||!host)return;
+ if(!stn)Pub.where('churchDirectory/'+pid,'stations','status','active',200).then(q=>{
+  const list=q.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));const sec=document.getElementById('stations'),host=document.getElementById('stnlist');if(!list.length||!host)return;
   host.innerHTML=list.map(x=>{const h='/'+slug+'/'+String(x.code||x.id).toLowerCase();return `<div class="card"><b style="font-size:16.5px;color:var(--obs)">${esc(x.name)}</b>${x.location?`<div style="color:#5d6065;font-size:14px;display:flex;gap:6px;align-items:center">${I('pin')}${esc(x.location)}</div>`:''}<div class="act">${x.websitePublished?`<a class="btn sm" href="${esc(h)}">${I('globe')}Visit website</a>`:''}<a class="btn sm p" href="/register?parish=${encodeURIComponent(slug)}&station=${encodeURIComponent(x.id)}">Join this station</a></div></div>`}).join('');
   sec.classList.remove('hide');sec.querySelectorAll('.rv').forEach(e=>e.classList.add('in'));const nv=document.getElementById('nav'),ct=nv&&nv.querySelector('a[href="#contact"]');if(ct)ct.insertAdjacentHTML('beforebegin','<a href="#stations">Stations</a>');
  }).catch(()=>{});

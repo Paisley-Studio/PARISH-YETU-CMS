@@ -11,13 +11,14 @@
  *   POST /presign-download      parish documents <- R2 (existing)
  *   POST /presign-media         parish logo / banner -> R2 (priest / administrator)
  *   GET  /media/{key}           public parish branding images (only parishes/{id}/public/...)
+ *   GET  /sitemap.xml           pages for search engines, including every published parish website
  *
  * Identity: Firebase ID tokens. Authorisation: the caller's live /users profile and parish status in
  * Firestore (custom claims are informational only and can be stale).
  */
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { verifyIdToken, getDoc } from './firebase.js';
+import { verifyIdToken, getDoc, queryEq } from './firebase.js';
 import { registerParish, ApiError } from './provision.js';
 import { parishAction, impersonate } from './platform.js';
 import { setupParish } from './setup.js';
@@ -62,8 +63,8 @@ function s3For(env) {
 export default {
   /* Any unexpected failure still answers with JSON and CORS headers. Without them the browser reports a
    * network error ("Cannot reach the PARISH YETU service") instead of the real problem. */
-  async fetch(request, env) {
-    try { return await handle(request, env); }
+  async fetch(request, env, ctx) {
+    try { return await handle(request, env, ctx); }
     catch (e) {
       console.error('Unhandled', request.method, new URL(request.url).pathname, e && (e.stack || e.message || String(e)));
       return json(env, request, 500, { error: 'The PARISH YETU service hit an unexpected problem. If you do not see a success message, nothing was changed; refresh and check.' });
@@ -71,7 +72,17 @@ export default {
   },
 };
 
-async function handle(request, env) {
+/* Served as https://www.parishyetu.church/sitemap.xml through a rewrite in vercel.json. */
+async function sitemap(env) {
+  const site = 'https://www.parishyetu.church';
+  const churches = (await queryEq(env, 'churchDirectory', 'status', 'active', 1000)).filter(c => c.slug && c.websitePublished === true);
+  const urls = ['/', '/platform', '/register', '/register-parish', ...churches.map(c => '/' + encodeURIComponent(c.slug)).sort()];
+  return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    urls.map(u => '  <url><loc>' + site + u + '</loc></url>\n').join('') + '</urlset>\n',
+    { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}
+
+async function handle(request, env, ctx) {
   {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, request) });
     const url = new URL(request.url);
@@ -81,9 +92,21 @@ async function handle(request, env) {
       let key = '';
       try { key = decodeURIComponent(url.pathname.slice('/media/'.length)); } catch (e) { key = ''; }
       if (!PUBLIC_KEY.test(key) || key.includes('..')) return new Response('Not found', { status: 404 });
-      const signed = await getSignedUrl(s3For(env), new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), { expiresIn: 3600 });
-      return new Response(null, { status: 302, headers: { Location: signed, 'Cache-Control': 'public, max-age=1800' } });
+      /* Every upload gets a new key, so an image never changes: browsers and Cloudflare may keep it for good. */
+      const cache = typeof caches !== 'undefined' && caches.default, cacheKey = new Request(url.origin + url.pathname);
+      const hit = cache && await cache.match(cacheKey);
+      if (hit) return hit;
+      const signed = await getSignedUrl(s3For(env), new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), { expiresIn: 300 });
+      const obj = await fetch(signed);
+      if (!obj.ok) return new Response('Not found', { status: obj.status === 404 ? 404 : 502 });
+      const headers = { 'Content-Type': obj.headers.get('Content-Type') || 'application/octet-stream', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*' };
+      if (obj.headers.get('Content-Length')) headers['Content-Length'] = obj.headers.get('Content-Length');
+      const res = new Response(obj.body, { headers });
+      if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, res.clone()));
+      return res;
     }
+
+    if (request.method === 'GET' && url.pathname === '/sitemap.xml') return sitemap(env);
 
     if (request.method !== 'POST') return json(env, request, 405, { error: 'Method not allowed' });
 

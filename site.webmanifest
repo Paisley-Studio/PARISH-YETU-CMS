@@ -1,0 +1,16 @@
+{
+  "name": "Parish Yetu",
+  "short_name": "Parish Yetu",
+  "description": "Find your Catholic parish, see Mass times and stay connected to your church.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F7F3E8",
+  "theme_color": "#6E1725",
+  "lang": "en-KE",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

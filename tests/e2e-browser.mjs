@@ -48,6 +48,8 @@ async function waitFor(expr, what, ms = 15000) { const t = Date.now(); while (Da
 const fill = (k, v) => js(`(()=>{const el=document.querySelector('[data-k="${k}"]');if(!el)throw new Error('no field ${k}');if(el.type==='checkbox')el.checked=${JSON.stringify(!!v)};else el.value=${JSON.stringify(v)};el.dispatchEvent(new Event(el.tagName==='SELECT'||el.type==='checkbox'?'change':'input',{bubbles:true}));return true})()`);
 const click = sel => js(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)throw new Error('no element ${sel}');el.click();return true})()`);
 const text = () => js('document.body.innerText');
+/* Parish websites do not load the Firebase SDK, so sign out from a page that does. */
+const signOut = async () => { await go('/register-parish'); await waitFor(`typeof Auth!=='undefined'&&Boot.ready.then(()=>true)`, 'sign-out page'); await js(`Auth.logout()`); await sleep(300); };
 
 try {
   await fetch('http://127.0.0.1:8180/emulator/v1/projects/' + P + '/databases/(default)/documents', { method: 'DELETE' });
@@ -55,7 +57,7 @@ try {
   await put('dioceses/murang-a', { name: "Diocese of Murang'a", archdiocese: 'Archdiocese of Nyeri', country: 'Kenya', status: 'active', deaneries: [{ id: 'thika', name: 'Thika', status: 'active' }, { id: 'gatanga', name: 'Gatanga', status: 'active' }] });
   await put('dioceses/nairobi', { name: 'Archdiocese of Nairobi', kind: 'Archdiocese', country: 'Kenya', status: 'active', deaneries: [{ id: 'westlands', name: 'Westlands', status: 'active' }] });
   console.log('E2E: page addresses');
-  const routes = { home: 'Grow in Faith', login: 'Sign in', join: '', register: '', 'register-parish': 'Register your parish', platform: 'PARISH YETU', dashboard: '', settings: '', website: '', 'super-admin': '', finance: '', admin: 'Staff sign in' };
+  const routes = { '': 'Grow in Faith', home: 'Grow in Faith', login: 'Sign in', join: '', register: '', 'register-parish': 'Register your parish', platform: 'PARISH YETU', dashboard: '', settings: '', website: '', 'super-admin': '', finance: '', admin: 'Staff sign in' };
   for (const [r, want] of Object.entries(routes)) {
     const res = await fetch(HOST + '/' + r, { redirect: 'manual' });
     const body = await res.text();
@@ -152,7 +154,7 @@ try {
   step('unknown address shows "Parish not found"');
 
   console.log('E2E: member joins through the parish website');
-  await js(`Auth.logout()`); await sleep(300);
+  await signOut();
   await go('/st-marys-parish-thika');
   await waitFor(`!!document.querySelector('a[href*="/register?parish=st-marys-parish-thika"]')`, 'join link');
   await go('/register?parish=st-marys-parish-thika');
@@ -244,7 +246,7 @@ try {
   await js(`document.getElementById('gallery').scrollIntoView();document.querySelectorAll('.rv').forEach(e=>e.classList.add('in'));true`); await sleep(300); await shot('4-station-site');
   assert.ok(await js(`!!document.querySelector('a[href="/register?parish=${PID}&station=peter-01"]')`), 'join goes to this station');
   step("station website: /{parish}/{station}, \"A station of …\", gallery four per row, Join pre-selects the station");
-  await js(`Auth.logout()`); await sleep(300);
+  await signOut();
   await go('/register?parish=' + PID + '&station=peter-01&' + EMU.slice(1));
   await waitFor(`document.getElementById('stsel') && document.getElementById('stsel').value==='peter-01'`, 'station pre-selected');
   await js(`document.getElementById('nm').value='Grace Wairimu';document.getElementById('em').value='grace@stpeter.test';document.getElementById('ph').value='0700111222';document.getElementById('pw').value='Passw0rd!long';document.getElementById('pw2').value='Passw0rd!long';document.getElementById('go').click();true`);
@@ -265,7 +267,7 @@ try {
   assert.ok(await js(`['Parents & elders','My generation','Children'].every(t=>[...document.querySelectorAll('.ft-lbl')].some(l=>l.textContent===t))`), 'generations laid out');
   await shot('5-family-tree');
   step('the member builds a family tree: father, mother and daughter in their generations');
-  await js(`Auth.logout()`); await sleep(300);
+  await signOut();
 
   await patch('parishes/st-marys-parish-thika', { status: 'suspended' });
   await patch('churchDirectory/st-marys-parish-thika', { status: 'suspended' });

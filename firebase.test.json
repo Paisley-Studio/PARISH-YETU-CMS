@@ -49,6 +49,10 @@
     "trailingSlash": false,
     "rewrites": [
       {
+        "source": "/",
+        "destination": "/home/index.html"
+      },
+      {
         "source": "/admin",
         "destination": "/admin/index.html"
       },
@@ -357,21 +361,17 @@
         "type": 301
       },
       {
-        "source": "/register-parish",
-        "destination": "/register-parish",
-        "type": 301
+        "source": "/sitemap.xml",
+        "destination": "https://www.parishyetu.church/sitemap.xml",
+        "type": 302
+      },
+      {
+        "source": "/robots.txt",
+        "destination": "https://www.parishyetu.church/robots.txt",
+        "type": 302
       }
     ],
     "headers": [
-      {
-        "source": "**/*.html",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
       {
         "source": "admin/**",
         "headers": [
@@ -391,6 +391,24 @@
           {
             "key": "Referrer-Policy",
             "value": "strict-origin-when-cross-origin"
+          }
+        ]
+      },
+      {
+        "regex": "^/[^.]*$",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/@(js|css|fonts)/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
           }
         ]
       }

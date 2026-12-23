@@ -148,10 +148,17 @@ const roleDef=k=>ROLES0.find(r=>r.key===k);
 
 /* ---------- what each page needs ----------
    Every page used to download every collection of the parish (40+ queries, up to 2,000 records each) on
-   every click. A page now loads only the collections it uses; pages not listed (dashboard, reports,
-   settings, diocese ...) still load everything. A page can override with window.PARISHOS_NEEDS = [...]. */
+   every click. A page now loads only the collections it uses; pages not listed still load everything.
+   When a page starts using another collection, add it here. A page can override with window.PARISHOS_NEEDS = [...]. */
 const PROFILE_NEEDS=['parishioners','families','sccs','sacraments','pastoralCases','ministries','registrations','events','giving'];
+/* Statistics written back to the church record (StatsSync) are computed from these. */
+const STATS_NEEDS=['parishioners','families','sccs','sacraments','masses','transactions','reports'];
 const PAGE_NEEDS={
+ dashboard:u=>u.role==='finance'?['transactions','expenses','funds','budgets','banks','projects','reports']
+  :u.role==='scc'?['parishioners','families','sccs','masses']
+  :[...STATS_NEEDS,'expenses','events','intentions','pastoralCases','registrations','ministries','catechesis'],
+ reports:[...STATS_NEEDS,'sccReports','submissions'],settings:['users','auditLogs','parishioners','sccs'],
+ diocese:[],station:[],'super-admin':[],
  accounting:['transactions','budgets','expenses','accounts','journals','payables','receivables','funds','banks'],
  assets:['assets','documents'],catechesis:['catechesis','parishioners'],
  communications:['messages','segments','requests','parishioners','sccs','families','ministries'],
@@ -164,7 +171,7 @@ const PAGE_NEEDS={
  sacraments:['parishioners','sacraments','staff'],scc:['parishioners','sccs','sccReports','families'],sermons:['sermons','liturgical','staff'],
  website:['ministries','sermons','events','messages'],stations:['families','parishioners','events','transactions','expenses'],account:[]
 };
-const pageNeeds=()=>{if(Array.isArray(window.PARISHOS_NEEDS))return window.PARISHOS_NEEDS;const k=location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0];return PAGE_NEEDS[k]||null};
+const pageNeeds=u=>{if(Array.isArray(window.PARISHOS_NEEDS))return window.PARISHOS_NEEDS;const k=location.pathname.replace(/^\/+|\/+$/g,'').split('/')[0];const n=PAGE_NEEDS[k];return typeof n==='function'?n(u):n||null};
 
 /* ---------- context ---------- */
 const Ctx={parishId:null,parishes:[],profile:null};
@@ -290,15 +297,11 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
 
   /* ---------- Load the chosen parish's data ---------- */
   const pref=db.collection('parishes').doc(pid);
-  const [ps,ss]=await Promise.all([pref.get(),pref.collection('config').doc('settings').get()]);
-  if(!ps.exists){const e=new Error('Church record not found');e.code='parishos/no-church';throw e}
-  d.parish={outstations:[],stats:{},...ps.data(),id:ps.id};
-  d.settings={...SETTINGS0,...(ss.exists?ss.data():{})};
-  if(staffLike||isSuper)u.organization=d.parish.name;
+  /* The church record and its collections are requested together (one round trip instead of two). */
+  const head=Promise.all([pref.get(),pref.collection('config').doc('settings').get()]);
 
   const jobs=[],put=(name,snap)=>{d[name]=snap.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o}).sort((a,b)=>(b._c||0)-(a._c||0))};
   const col=n=>pref.collection(n);
-  const lim=n=>(ACCESS[n]&&ACCESS[n].limit)||500;
   const run=(name,q)=>jobs.push(q.get().then(s=>put(name,s)));
 
   if(u.role==='parishioner'){
@@ -312,33 +315,48 @@ const DB={_d:null,_snap:{},_snapObj:{},_dirty:new Set(),_chain:Promise.resolve()
    run('messages',col('messages').where('channel','==','Announcement').limit(50));
    ['registrations','intentions','requests','sacraments','giving'].forEach(n=>run(n,col(n).where('personId','==',me).limit(200)));
   }else{
-   const readable=n=>{const a=ACCESS[n];if(!a)return false;if(u.role==='super')return true;if(DIOCESE_ROLES.includes(u.role))return DIOCESE_READ.includes(n);return a.r.includes(u.role)};
-   const need=pageNeeds();this._needs=need;
-   Object.keys(ACCESS).forEach(n=>{
-    if(n==='notifications'||n==='auditLogs'||!readable(n))return;
-    if(need&&!need.includes(n))return;
-    let q=col(n);
-    if(u.role==='scc'&&(n==='parishioners'||n==='families'||n==='sccReports'))q=q.where('sccId','==',u.sccId||'none').limit(lim(n));
-    else if(n==='requests'&&['admin','secretary'].includes(u.role))q=q.where('private','==',false).limit(lim(n));
-    else q=q.orderBy('_c','desc').limit(lim(n));
-    run(n,q);
-   });
-   if(u.role!=='super'&&!DIOCESE_ROLES.includes(u.role)){
-    let q=col('notifications');
-    if(u.role==='priest')q=q.orderBy('_c','desc').limit(100);
-    else if(u.role==='admin'){run('notifications',col('notifications').where('audience','==','admins').limit(100));q=q.where('audience','==','all').limit(100)}
-    else q=q.where('audience','==','all').limit(100);
-    run('notifications',q);
-    if(u.role==='admin'&&!need)run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300));
-   }else if(u.role==='super'){run('notifications',col('notifications').orderBy('_c','desc').limit(100));if(!need)run('auditLogs',col('auditLogs').orderBy('date','desc').limit(300))}
-   if(['priest','admin','super'].includes(u.role)&&!need)jobs.push(db.collection('users').where('parishId','==',pid).limit(500).get().then(s=>{d.users=s.docs.map(x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o})}));
+   const need=this._needs=pageNeeds(u);
+   jobs.push(...this._fetch(u,pid,this._readable(u).filter(n=>n==='notifications'||!need||need.includes(n))));
   }
-  await Promise.all(jobs);
+  const all=Promise.all(jobs);all.catch(()=>{}); // reported below, after the church record itself
+  const [ps,ss]=await head;
+  if(!ps.exists){const e=new Error('Church record not found');e.code='parishos/no-church';throw e}
+  d.parish={outstations:[],stats:{},...ps.data(),id:ps.id};
+  d.settings={...SETTINGS0,...(ss.exists?ss.data():{})};
+  if(staffLike||isSuper)u.organization=d.parish.name;
+  await all;
   this._index();
-  if(['priest','admin','super'].includes(u.role)&&!this._needs)StatsSync.run(u).catch(e=>console.warn('Statistics refresh skipped:',e.message));
+  if(['priest','admin','super'].includes(u.role)&&STATS_NEEDS.every(n=>!this._needs||this._needs.includes(n)))StatsSync.run(u).catch(e=>console.warn('Statistics refresh skipped:',e.message));
  },
+ /* Collections (plus the member accounts and the audit log) this user's role may read. */
+ _readable(u){const sup=u.role==='super',dio=DIOCESE_ROLES.includes(u.role);
+  const l=Object.keys(ACCESS).filter(n=>n==='notifications'?!dio:n==='auditLogs'?sup||u.role==='admin':sup||(dio?DIOCESE_READ.includes(n):ACCESS[n].r.includes(u.role)));
+  if(['priest','admin','super'].includes(u.role))l.push('users');return l},
+ /* Starts loading the named collections into the cache; returns one promise per collection. */
+ _fetch(u,pid,names){
+  const d=this._d,pref=FB.db.collection('parishes').doc(pid),strip=x=>{const o={...x.data(),id:x.id};delete o.createdAt;delete o.updatedAt;return o};
+  return names.map(async n=>{
+   const col=pref.collection(n),lim=(ACCESS[n]&&ACCESS[n].limit)||500,newest=()=>col.orderBy('_c','desc').limit(lim);let qs;
+   if(n==='users')qs=[FB.db.collection('users').where('parishId','==',pid).limit(500)];
+   else if(n==='auditLogs')qs=[col.orderBy('date','desc').limit(lim)];
+   else if(n==='notifications')qs=['priest','super'].includes(u.role)?[newest()]:(u.role==='admin'?['all','admins']:['all']).map(a=>col.where('audience','==',a).limit(lim));
+   else if(u.role==='scc'&&['parishioners','families','sccReports'].includes(n))qs=[col.where('sccId','==',u.sccId||'none').limit(lim)];
+   else if(n==='requests'&&['admin','secretary'].includes(u.role))qs=[col.where('private','==',false).limit(lim)];
+   else qs=[newest()];
+   const rows=(await Promise.all(qs.map(q=>q.get()))).flatMap(s=>s.docs.map(strip));
+   d[n]=n==='users'?rows:rows.sort((a,b)=>(b._c||0)-(a._c||0));
+  })},
+ /* Settings → Data lists and exports every collection: load the ones this page skipped. */
+ async loadAll(){
+  const u=Auth.user();if(!this._needs||!Ctx.parishId)return;
+  await this.flush();
+  const rest=this._readable(u).filter(n=>n!=='notifications'&&!this._needs.includes(n));
+  await Promise.all(this._fetch(u,Ctx.parishId,rest));
+  rest.forEach(n=>this._snapOf(n));this._needs=null;
+ },
+ _snapOf(k){this._snap[k]=new Map(this._d[k].filter(o=>o&&o.id).map(o=>[o.id,JSON.stringify(cleanDoc(o))]))},
  _index(){const d=this._d;this._snap={};this._snapObj={parish:JSON.stringify(this._pick(d.parish)),settings:JSON.stringify(d.settings)};
-  Object.keys(d).forEach(k=>{if(Array.isArray(d[k])&&k!=='roles'){const m=new Map();d[k].forEach(o=>{if(o&&o.id)m.set(o.id,JSON.stringify(cleanDoc(o)))});this._snap[k]=m}});
+  Object.keys(d).forEach(k=>{if(Array.isArray(d[k])&&k!=='roles')this._snapOf(k)});
  },
  _pick(p){const o={};PROFILE_KEYS.forEach(k=>{if(p&&p[k]!==undefined)o[k]=p[k]});return o},
  _path(coll,id){if(coll==='users')return 'users/'+id;if(coll==='parishes')return 'parishes/'+id;return 'parishes/'+Ctx.parishId+'/'+coll+'/'+id},
@@ -498,7 +516,7 @@ const Auth={_u:null,_fu:null,_registering:false,
   return{id:fu.uid,name:p.name,email:p.email,role:p.role,roleLabel:r.label,scope:r.scope,organization:p.organization||'',title:p.title||r.label,avatar:initials(p.name),permissions:r.perms,personId:p.personId||'',sccId:p.sccId||'',landing:r.landing,parishId:p.parishId||'',dioceseId:p.dioceseId||'',deanery:p.deanery||'',stationId:p.stationId||'',stationName:p.stationName||'',positionIds:p.positionIds||[],stationPerms:p.perms||{},phone:p.phone||'',mustChangePassword:p.mustChangePassword===true};
  },
  async resolve(fu){
-  this._fu=fu;
+  this._fu=fu;try{localStorage.removeItem('parishos.landing')}catch(e){}
   /* The superAdmin custom claim (set only by scripts/admin.js make-super) is the source of truth for
      platform owners. It is read from the signed token, so the browser cannot forge it. */
   let claims={};try{claims=(await fu.getIdTokenResult()).claims||{}}catch(e){console.warn('Could not read token claims',e)}
@@ -513,6 +531,7 @@ const Auth={_u:null,_fu:null,_registering:false,
   if(p.status!=='active'){this._u=null;Boot.notice=p.status==='pending'?'pending':p.status==='rejected'?'rejected':'suspended';await FB.auth.signOut();return}
   if(superClaim&&p.role!=='super')p={...p,role:'super'};
   this._u=this.session(p,fu);this._u.superAdmin=superClaim;this._u.impersonatedBy=String(claims.impersonatedBy||'');Ctx.profile=p;
+  try{localStorage.setItem('parishos.landing',this._u.landing)}catch(e){} // the homepage shows "Open my portal" without loading Firebase
  },
  /* identifier: an email address, or a phone number for station leaders (mapped to their internal identifier). */
  loginId(id){id=String(id||'').trim();if(id.includes('@'))return id;const e=Phone.norm(id);if(!e)throw Object.assign(new Error('Enter your email address or your phone number (e.g. 0712345678).'),{code:'parishos/bad-identifier'});return Phone.authEmail(e)},
@@ -588,7 +607,7 @@ const Auth={_u:null,_fu:null,_registering:false,
  async requestChurch(o){
   await FB.db.collection('churchRequests').add({name:o.name,town:o.town||'',diocese:o.diocese||'',contactName:o.contactName,contactEmail:o.contactEmail,notes:o.notes||'',status:'open',createdAt:ts()});
  },
- async logout(){this._u=null;try{await FB.auth.signOut()}catch(e){}try{sessionStorage.removeItem('parishos.parish')}catch(e){}}
+ async logout(){this._u=null;try{localStorage.removeItem('parishos.landing')}catch(e){}try{await FB.auth.signOut()}catch(e){}try{sessionStorage.removeItem('parishos.parish')}catch(e){}}
 };
 const can=p=>Auth.can(p);
 /* What a station leader may do = module enabled for the station AND action in their positions' permissions.
@@ -606,7 +625,8 @@ Boot.ready=(async()=>{
   if(!FB.ok){Boot.error=Object.assign(new Error('Firebase is not configured'),{code:'parishos/config'});return}
 
   try{
-   if(FB.auth&&FB.auth.getRedirectResult){
+   /* Checking for a Google redirect loads a hidden sign-in iframe; only do it when this tab is returning from one. */
+   if(FB.redirectPending&&FB.redirectPending()){
     const rr=await FB.auth.getRedirectResult();
     if(rr&&rr.user){
      try{await rr.user.getIdToken(true)}catch(e){}
@@ -624,6 +644,7 @@ Boot.ready=(async()=>{
   if(Auth._u&&!window.PARISHOS_PUBLIC)await DB.init(Auth._u);
  }catch(e){Boot.error=e}
 })();
+Boot.ready.then(()=>{if(FB.ok&&document.getElementById('gbtn'))FB.warmPopup()});
 
 /* ===== PARISH YETU · UI toolkit ===== */
 const UI={};
@@ -757,13 +778,12 @@ const Cert={
 };
 
 const Profile={open(id){const p=DB.get('parishioners',id);if(!p)return UI.toast('Profile not found','err');const pii=can('pii'),giv=can('giving'),prv=can('private');const fam=DB.get('families',p.familyId),kin=DB.c('parishioners').filter(x=>x.familyId===p.familyId&&x.id!==p.id);const sac=DB.c('sacraments').filter(s=>s.personId===p.id);const cases=DB.c('pastoralCases').filter(c=>c.personId===p.id);const mins=DB.c('ministries').filter(m=>m.memberIds.includes(p.id));const regs=DB.c('registrations').filter(r=>r.personId===p.id);const lock=t=>`<span class="bd p">${ic('lock')}&nbsp;${t||'Restricted for your role'}</span>`;
- const att=Math.abs([...p.id].reduce((h,c)=>h*7+c.charCodeAt(0),3))%38+58;
  const tl=[...sac.map(s=>({d:s.date,t:s.type+' recorded',s:s.regNo})),...regs.map(r=>({d:r.date,t:'Registered for '+((DB.get('events',r.eventId)||{}).title||'event'),s:'Event registration'})),{d:p.lastActivity,t:'Last parish activity',s:'Mass attendance / participation'}].sort((a,b)=>a.d<b.d?1:-1).slice(0,6);
  const html=`<div class="flex" style="gap:16px"><span class="av lg b">${esc(initials(p.name))}</span><div><h3 style="font-size:20px">${esc(p.name)}</h3><div class="mini">${esc(p.memberNo)} · ${esc(p.outstation)}</div><div style="margin-top:6px">${UI.bd(p.status)}</div></div></div>
  <div class="mt"><div class="sec">Personal information</div><dl class="dl"><dt>Gender</dt><dd>${p.gender==='M'?'Male':'Female'}</dd><dt>Date of birth</dt><dd>${pii?fdate(p.dob):lock()}</dd><dt>Phone</dt><dd>${pii?esc(p.phone):lock()}</dd><dt>Email</dt><dd>${pii?esc(p.email):lock()}</dd><dt>Occupation</dt><dd>${esc(p.occupation)}</dd></dl></div>
  <div class="mt"><div class="sec">Family & community</div><dl class="dl"><dt>Family</dt><dd>${fam?`<a href="/families#open=${fam.id}" style="color:var(--bur);font-weight:800">${esc(fam.name)}</a> · ${esc(p.role||'Member')}`:'—'}</dd><dt>Family members</dt><dd>${kin.length?kin.map(k=>`<span class="chip">${esc(k.name)}</span>`).join(''):'—'}</dd><dt>SCC</dt><dd>${esc(Stats.sccName(p.sccId))}</dd><dt>Ministries</dt><dd>${mins.length?mins.map(m=>`<span class="chip p">${esc(m.name)}</span>`).join(''):'None yet'}</dd></dl></div>
  <div class="mt"><div class="sec">Sacraments</div>${sac.length?sac.map(s=>`<div class="li"><div class="tx"><b>${esc(s.type)}</b><small>${fdate(s.date)} · ${esc(s.regNo)}</small></div>${UI.bd(s.status)}<button class="btn sm" data-cert="${s.id}">Certificate</button></div>`).join(''):'<div class="mini">No sacramental records linked to this person yet.</div>'}</div>
- <div class="mt grid g2"><div><div class="sec">Attendance</div><div style="font-size:24px;font-weight:800">${att}%</div>${UI.bar(att,'g')}</div><div><div class="sec">Giving summary (12 mo)</div>${giv?`<div style="font-size:24px;font-weight:800">${ksh(Stats.personGiving(p.id))}</div><span class="mini">Confidential to finance & clergy</span>`:lock('Finance access only')}</div></div>
+ <div class="mt grid g2"><div><div class="sec">Last parish activity</div><div style="font-size:24px;font-weight:800">${fdate(p.lastActivity)}</div></div><div><div class="sec">Giving summary (12 mo)</div>${giv?`<div style="font-size:24px;font-weight:800">${ksh(Stats.personGiving(p.id))}</div><span class="mini">Confidential to finance & clergy</span>`:lock('Finance access only')}</div></div>
  <div class="mt"><div class="sec">Pastoral activity</div>${prv?(cases.length?cases.map(c=>`<div class="li"><div class="tx"><b>${esc(c.category)}</b><small>${esc(c.summary)}</small></div>${UI.bd(c.status)}</div>`).join(''):'<div class="mini">No pastoral cases on file.</div>'):`<div class="alert lock">${ic('lock')}<span>Pastoral records are confidential and visible to clergy only.</span></div>`}</div>
  <div class="mt"><div class="sec">Timeline</div><div class="tl">${tl.map(e=>`<div class="e"><b>${esc(e.t)}</b><small>${fdate(e.d)} · ${esc(e.s)}</small></div>`).join('')}</div></div>`;
  const d=UI.drawer({title:'Parishioner profile',sub:p.memberNo,html,footer:can('write')?[{label:'Close',fn:c=>c()},{label:'Add sacrament record',fn:c=>{c();location.href='/sacraments#Baptism&new='+p.id}},{label:'Edit profile',cls:'p',fn:c=>{c();location.href='/parishioners#edit='+p.id}}]:[{label:'Close',fn:c=>c()}]});
@@ -827,7 +847,9 @@ const App={
   try{cfg.render(view,u)}catch(err){console.error(err);view.innerHTML=`<div class="alert red">This view could not be displayed: ${esc(err.message)}</div>`}
   Setup.remind(u);
   UI.countUp(view);
-  if(cfg.onHash)cfg.onHash()}
+  if(cfg.onHash)cfg.onHash();
+  /* Fetch a page's HTML as soon as its menu link is hovered or pressed, so the click feels instant. */
+  if(HTMLScriptElement.supports&&HTMLScriptElement.supports('speculationrules')){const sr=document.createElement('script');sr.type='speculationrules';sr.textContent='{"prefetch":[{"where":{"selector_matches":"#nav a"},"eagerness":"moderate"}]}';document.head.appendChild(sr)}}
 };
 
 const priestNames=()=>{const n=[];const pa=DB.load().parish;if(pa&&pa.priest)n.push(pa.priest);DB.c('staff').forEach(s=>{if(/priest|fr\.|father|curate|vicar|deacon/i.test((s.position||'')+' '+(s.name||''))&&!n.includes(s.name))n.push(s.name)});return n.length?n:['Parish Priest']};
@@ -855,8 +877,8 @@ const Site={
  slug(p){p=p||Site.parish();return p&&p.slug?String(p.slug):''},
  url(slug){slug=slug||Site.slug();return slug?Site.base()+'/'+slug:''},
  display(slug){return Site.url(slug).replace(/^https?:\/\//,'')},
- /* Opens through the current host so the link also works before the custom domain is connected. */
- openHref(slug,preview){slug=slug||Site.slug();if(!slug)return '';const live=/(^|\.)parishyetu\.church$/.test(location.hostname);return (live?Site.base():location.origin)+'/'+slug+(preview?'?preview=1':'')},
+ /* Opens on the current host: no redirect between parishyetu.church and www. */
+ openHref(slug,preview){slug=slug||Site.slug();if(!slug)return '';return location.origin+'/'+slug+(preview?'?preview=1':'')},
  status(p){p=p||Site.parish();if(!p)return{label:'Not available',cls:''};if(p.status&&p.status!=='active')return{label:'Offline — parish '+p.status,cls:'r'};if(p.verificationStatus==='pending')return{label:'Awaiting verification',cls:'y'};if(!p.websitePublished)return{label:'Being configured',cls:'y'};return{label:'Published',cls:'g'}},
  canManage(){const u=Auth.user();return !!u&&['priest','admin','super'].includes(u.role)},
  async copy(slug){const t=Site.url(slug);try{await navigator.clipboard.writeText(t)}catch(e){const i=document.createElement('textarea');i.value=t;document.body.appendChild(i);i.select();try{document.execCommand('copy')}catch(x){}i.remove()}UI.toast('Website link copied')},

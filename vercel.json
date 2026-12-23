@@ -146,6 +146,14 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/home"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://parish-os-r2.manchamdevelopers.workers.dev/sitemap.xml"
+    },
+    {
       "source": "/:slug",
       "destination": "/parish-home"
     },
@@ -169,15 +177,6 @@
       ]
     },
     {
-      "source": "/(.*).html",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache"
-        }
-      ]
-    },
-    {
       "source": "/admin(.*)",
       "headers": [
         {
@@ -192,6 +191,39 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/:dir(js|css)/:file*",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/fonts/:file*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/:file(favicon.svg|favicon-48x48.png|apple-touch-icon.png|icon-192.png|logo.png|og-image.png|site.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400"
         }
       ]
     }

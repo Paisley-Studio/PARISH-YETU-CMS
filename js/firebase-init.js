@@ -7,6 +7,7 @@
     return;
   }
   var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(cfg);
+  var auth = window.FirebaseBoot.auth(app), db = firebase.firestore();
   var google = null;
   try {
     if (firebase.auth && firebase.auth.GoogleAuthProvider) {
@@ -27,7 +28,6 @@
     if (saved && saved !== '1') saved.split(',').forEach(function (p, i) { if (+p) ports[i] = +p; });
   } catch (e) {}
 
-  var auth = firebase.auth(), db = firebase.firestore();
   if (emu) {
     auth.useEmulator('http://127.0.0.1:' + ports[1], { disableWarnings: true });
     db.useEmulator('127.0.0.1', ports[0]);
@@ -45,6 +45,8 @@
     api: emu ? 'http://127.0.0.1:' + ports[2] : 'https://parish-os-r2.manchamdevelopers.workers.dev',
     /* Canonical public address of every parish website: https://parishyetu.church/{slug} */
     siteBase: 'https://parishyetu.church',
-    google: google
+    google: google,
+    warmPopup: function () { return window.FirebaseBoot.warmPopup(auth); },
+    redirectPending: window.FirebaseBoot.redirectPending
   };
 })();

@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Platform console · Parish Yetu</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23182A3A'/%3E%3Ctext x='64' y='86' text-anchor='middle' font-family='Quicksand,Segoe UI,system-ui,sans-serif' font-weight='900' font-size='64' letter-spacing='-2' fill='%23FFFFFF'%3EP%3Ctspan fill='%23C9A227'%3EY%3C/tspan%3E%3C/text%3E%3C/svg%3E">
 <style>
+@font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{--bur:#6E1725;--gold:#C9A227;--ivory:#F7F3E8;--obs:#111315;--navy:#182A3A;--line:#E8E5DD;--grey:#8B8A84;--ink:#23262A;--green:#1E6B4F;--red:#B3261E;--red-t:#F8E3E1;--green-t:#E1EFE9;--gold-t:#F6EFD3;--sh2:0 12px 40px rgba(17,19,21,.18)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Quicksand',system-ui,sans-serif;font-weight:500;color:var(--ink);background:var(--navy);min-height:100vh;display:grid;place-items:center;padding:24px 16px;-webkit-font-smoothing:antialiased}
@@ -35,13 +36,11 @@ h1{font-size:22px;font-weight:800;color:var(--obs)}
 .hide{display:none!important}
 </style></head><body>
 
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script>window.PARISHOS_PUBLIC=true;window.PageLoader={done:function(){}}</script>
-<script defer src="/js/firebase-config.js"></script>
-<script defer src="/js/firebase-init.js"></script>
-<script defer src="/js/core.js"></script>
+<script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
+<script defer src="/js/firebase-init.js?v=66261f388b"></script>
+<script defer src="/js/core.js?v=ce09851edf"></script>
 
 <main class="box">
   <div class="mark"><span><svg width="20" height="20" viewBox="0 0 24 24"><path d="M10 2h4v7h7v4h-7v9h-4v-9H3V9h7z" fill="#C9A227"/></svg></span>PARISH YETU</div>

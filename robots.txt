@@ -1,0 +1,5 @@
+# Private pages are marked noindex, so they stay crawlable on purpose: a blocked page cannot be read as noindex.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.parishyetu.church/sitemap.xml

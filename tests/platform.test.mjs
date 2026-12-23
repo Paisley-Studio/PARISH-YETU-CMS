@@ -226,6 +226,23 @@ test('worker: R2 access follows the live profile and parish, not the request', a
   assert.equal(pub.status, 404, 'only /public/ keys are served publicly');
 });
 
+test('worker: public images are cacheable; the sitemap lists only published, active parish websites', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u, o) => String(u.url || u).includes('r2.cloudflarestorage.com') ? new Response('img', { headers: { 'Content-Type': 'image/webp' } }) : real(u, o);
+  try {
+    const img = await worker.fetch(new Request('https://api.test/media/parishes/holy-family-nairobi/public/logo-1.webp'), ENV);
+    assert.equal(img.status, 200); assert.equal(await img.text(), 'img');
+    assert.equal(img.headers.get('content-type'), 'image/webp'); assert.match(img.headers.get('cache-control'), /immutable/);
+  } finally { globalThis.fetch = real; }
+  const entry = (id, d) => fetch(FS + '/churchDirectory/' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify({ fields: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v }])) }) });
+  await Promise.all([entry('sm-live', { slug: 'sm-live', status: 'active', websitePublished: true }), entry('sm-draft', { slug: 'sm-draft', status: 'active', websitePublished: false }), entry('sm-off', { slug: 'sm-off', status: 'suspended', websitePublished: true })]);
+  const r = await worker.fetch(new Request('https://api.test/sitemap.xml'), ENV), xml = await r.text();
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /xml/);
+  assert.ok(xml.includes('<loc>https://www.parishyetu.church/sm-live</loc>'));
+  assert.ok(!xml.includes('sm-draft') && !xml.includes('sm-off'));
+  await Promise.all(['sm-live', 'sm-draft', 'sm-off'].map(i => fetch(FS + '/churchDirectory/' + i, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })));
+});
+
 test('suspension: a suspended parish loses Firestore and R2 access; a suspended user too', async () => {
   assert.equal((await patch('parishes/' + adminA.pid, { status: 'suspended' }, superU.token)).status, 200);
   assert.equal((await get('parishes/' + adminA.pid, adminA.token)).status, 403);

@@ -13,7 +13,9 @@ const factory = function () {
     // application pages (each lives at /{name})
     'accounting', 'assets', 'catechesis', 'communications', 'diocese', 'documents', 'events', 'families', 'finance',
     'governance', 'masses', 'ministries', 'parishioners', 'pastoral', 'platform', 'projects', 'reports', 'sacraments',
-    'scc', 'sermons', 'setup', 'website'
+    'scc', 'sermons', 'setup', 'website',
+    // public pages
+    'find', 'members', 'features', 'faq', 'how-it-works', 'cookies', 'news', 'countries', 'partners', 'careers'
   ];
 
   function fold(s) {

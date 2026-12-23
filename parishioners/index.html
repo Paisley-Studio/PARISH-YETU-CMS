@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 
@@ -22,7 +22,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){
@@ -84,7 +84,7 @@ App.start({
     const mine=own?all.filter(p=>p.sccId===u.sccId):all;
 
     host.innerHTML=`
-      <div class="grid g4" style="margin-bottom:18px">
+      <div class="grid g4" style="margin-bottom:12px">
         ${[
           UI.kpi({label:'Registered',count:mine.length,icon:'people',cls:'k-bur',sub:'All records, any status'}),
           UI.kpi({label:'Active members',count:mine.filter(p=>p.status==='Active').length,sub:'Suspended: '+mine.filter(p=>p.status==='Suspended').length,cls:'k-bar'}),

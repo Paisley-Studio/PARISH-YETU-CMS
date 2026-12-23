@@ -44,7 +44,7 @@
       return (await r.json()).filter(function (x) { return x.document; }).map(function (x) { return snap(x.document); });
     },
     churches: async function () {
-      return (await Pub.where('', 'churchDirectory', 'status', 'active', 1000, ['name', 'town', 'county', 'dioceseName', 'deanery', 'address', 'phone', 'slug', 'websitePublished'])).map(function (d) { return Object.assign(d.data(), { id: d.id }); })
+      return (await Pub.where('', 'churchDirectory', 'status', 'active', 1000, ['name', 'town', 'county', 'dioceseName', 'deanery', 'address', 'phone', 'slug', 'websitePublished', 'country'])).map(function (d) { return Object.assign(d.data(), { id: d.id }); })
         .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     },
     search: function (list, q) {

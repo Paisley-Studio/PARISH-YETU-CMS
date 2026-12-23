@@ -3,28 +3,23 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%236E1725'/%3E%3Ctext x='64' y='86' text-anchor='middle' font-family='Quicksand,Segoe UI,system-ui,sans-serif' font-weight='900' font-size='64' letter-spacing='-2' fill='%23FFFFFF'%3EP%3Ctspan fill='%23C9A227'%3EY%3C/tspan%3E%3C/text%3E%3C/svg%3E">
 
 <style>
-/* ===== folder tiles — glossy manila folder ===== */
-.fcard{background:transparent;border:0;padding:0;text-align:left;cursor:pointer;box-shadow:none;position:relative;transition:transform .18s ease;height:155px;font-family:inherit}
+/* folder tiles: a white card with a small folder tab */
+.fcard{position:relative;height:104px;margin-top:8px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font-family:inherit;transition:transform .35s var(--ease)}
 .fcard:hover{transform:translateY(-3px)}
-.fcard .ftab{position:absolute;top:0;left:0;width:46%;height:22px;background:linear-gradient(180deg,#F0CE58 0%,#D9B84C 100%);border-radius:8px 8px 0 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
-.fcard .ftab::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(0,0,0,.06)}
-.fcard .fbody{position:absolute;left:0;right:0;top:14px;bottom:0;background:linear-gradient(180deg,#F2E4BE 0%,#E4CE8E 100%);border-radius:6px 10px 10px 10px;box-shadow:0 3px 8px rgba(110,23,37,.14),inset 0 1px 0 rgba(255,255,255,.6);overflow:hidden}
-.fcard .fflap{position:absolute;left:0;right:0;top:34px;bottom:0;background:linear-gradient(180deg,#FFD84E 0%,#F5C63A 40%,#E8B227 100%);border-radius:8px 8px 10px 10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -3px 6px rgba(180,120,10,.25),0 6px 14px rgba(232,178,39,.35);display:flex;flex-direction:column;padding:14px 16px 12px;transition:top .18s ease;overflow:hidden}
-.fcard:hover .fflap{top:30px}
-.fcard .fflap::before{content:"";position:absolute;top:0;left:-40%;width:80%;height:100%;background:linear-gradient(115deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.55) 40%,rgba(255,255,255,.8) 50%,rgba(255,255,255,.55) 60%,rgba(255,255,255,0) 100%);pointer-events:none;transform:translateX(-20%);transition:transform .45s ease}
-.fcard:hover .fflap::before{transform:translateX(60%)}
-.fcard .fflap::after{content:"";position:absolute;left:0;right:0;bottom:0;height:20px;background:linear-gradient(180deg,rgba(180,120,10,0) 0%,rgba(180,120,10,.18) 100%);pointer-events:none}
-.fcard .ficon,.fcard .fname,.fcard .fcount{position:relative;z-index:1}
-.fcard .ficon{color:#6B4E10;opacity:.95;display:block;margin-bottom:6px}
-.fcard .fname{font-weight:800;font-size:14.5px;color:#4A350A;letter-spacing:.01em;line-height:1.15}
-.fcard .fcount{margin-top:auto;align-self:flex-start;font-size:11.5px;font-weight:800;color:#4A350A;background:rgba(255,255,255,.65);padding:3px 10px;border-radius:99px;display:inline-flex;align-items:center;gap:5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.85)}
+.fcard .ftab{position:absolute;top:-8px;left:0;width:40%;height:18px;border:1px solid var(--line);border-bottom:0;border-radius:9px 9px 0 0;background:var(--gold-t)}
+.fcard .fbody{position:absolute;inset:0;border:1px solid var(--line);border-radius:0 12px 12px 12px;background:#fff;transition:border-color .25s}.fcard:hover .fbody{border-color:#DDBFBB}
+.fcard .fflap{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column}
+.fcard .ficon{color:var(--bur);display:block;margin-bottom:6px}
+.fcard .fname{font-weight:700;font-size:13.3px;color:var(--obs);line-height:1.25}
+.fcard .fcount{margin-top:auto;font-size:11.5px;font-weight:600;color:var(--grey);display:inline-flex;align-items:center;gap:5px}
+
 /* file row with delete button inside drawer */
 .docrow{display:flex;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid #F0EDE4}
 .docrow:last-child{border-bottom:0}
@@ -34,7 +29,6 @@
 .docrow .docmain small{color:var(--grey);font-weight:600;font-size:12.5px}
 .docrow .docactions{display:flex;gap:4px;flex:none}
 .iconbtn.tiny{width:30px;height:30px;border-radius:7px}
-@media (max-width:760px){.fcard{height:140px}.fcard .fname{font-size:13.5px}}
 </style></head><body>
 
 <div id="cms-load" role="status" aria-live="polite" aria-label="Loading">
@@ -48,7 +42,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){

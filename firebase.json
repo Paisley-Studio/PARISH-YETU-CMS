@@ -18,7 +18,8 @@
       "README.md",
       "*.rules",
       "functions/**",
-      "r2-worker/**"
+      "r2-worker/**",
+      "PAMELA-WEB-APP/**"
     ],
     "cleanUrls": true,
     "trailingSlash": false,

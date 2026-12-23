@@ -76,7 +76,7 @@ export default {
 async function sitemap(env) {
   const site = 'https://www.parishyetu.church';
   const churches = (await queryEq(env, 'churchDirectory', 'status', 'active', 1000)).filter(c => c.slug && c.websitePublished === true);
-  const urls = ['/', '/platform', '/register', '/register-parish', ...churches.map(c => '/' + encodeURIComponent(c.slug)).sort()];
+  const urls = ['/', '/find', '/members', '/platform', '/about', '/help', '/contact', '/privacy', '/terms', '/register', '/register-parish', ...churches.map(c => '/' + encodeURIComponent(c.slug)).sort()];
   return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(u => '  <url><loc>' + site + u + '</loc></url>\n').join('') + '</urlset>\n',
     { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });

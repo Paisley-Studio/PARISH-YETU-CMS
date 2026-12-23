@@ -57,7 +57,7 @@ try {
   await put('dioceses/murang-a', { name: "Diocese of Murang'a", archdiocese: 'Archdiocese of Nyeri', country: 'Kenya', status: 'active', deaneries: [{ id: 'thika', name: 'Thika', status: 'active' }, { id: 'gatanga', name: 'Gatanga', status: 'active' }] });
   await put('dioceses/nairobi', { name: 'Archdiocese of Nairobi', kind: 'Archdiocese', country: 'Kenya', status: 'active', deaneries: [{ id: 'westlands', name: 'Westlands', status: 'active' }] });
   console.log('E2E: page addresses');
-  const routes = { '': 'Grow in Faith', home: 'Grow in Faith', login: 'Sign in', join: '', register: '', 'register-parish': 'Register your parish', platform: 'PARISH YETU', dashboard: '', settings: '', website: '', 'super-admin': '', finance: '', admin: 'Staff sign in' };
+  const routes = { '': 'Grow in Faith', home: 'Grow in Faith', login: 'Sign in', join: '', register: '', 'register-parish': 'Register your parish', platform: 'Parish Yetu', find: 'Find your church', members: 'Word and worship', about: 'Why it exists', help: 'What is Parish Yetu?', contact: 'Who to contact', privacy: 'What is kept', terms: 'Your account', dashboard: '', settings: '', website: '', 'super-admin': '', finance: '', admin: 'Staff sign in' };
   for (const [r, want] of Object.entries(routes)) {
     const res = await fetch(HOST + '/' + r, { redirect: 'manual' });
     const body = await res.text();

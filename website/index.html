@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -29,7 +29,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){
@@ -123,7 +123,7 @@ function identity(p){
   ${fld('about',SID?'About the station':'About the parish',{type:'textarea',w:1,max:3000,ph:'History, community life, what visitors can expect…'})}
   ${fld('patron','Patron saint',{max:120})}
  </div></div></div>
- <div class="grid" style="gap:18px"><div class="card"><div class="ch"><h3>Logo and banner</h3></div><div class="cb">
+ <div class="grid"><div class="card"><div class="ch"><h3>Logo and banner</h3></div><div class="cb">
   <div class="flex" style="gap:14px;align-items:center"><div id="lp" style="width:76px;height:76px;border:1px solid var(--line);border-radius:14px;display:grid;place-items:center;overflow:hidden;background:#fff;flex:none"></div><div><input type="file" id="lf" accept="image/png,image/jpeg,image/webp" hidden><button class="btn sm" id="lb">${ic('up')}Upload logo</button> <button class="btn sm" id="lx">Remove</button><div class="mini" style="margin-top:6px">Square PNG/JPEG/WebP works best.</div></div></div>
   <div class="mt"><div id="bp" style="height:110px;border:1px solid var(--line);border-radius:12px;background:var(--bur) center/cover no-repeat"></div><input type="file" id="bf" accept="image/png,image/jpeg,image/webp" hidden><div class="flex mt" style="gap:8px"><button class="btn sm" id="bb">${ic('up')}Upload banner</button><button class="btn sm" id="bx">Remove</button></div><div class="mini" style="margin-top:6px">Wide photo of the church, at least 1600px across. Without a banner the colour theme is used.</div></div>
  </div></div>

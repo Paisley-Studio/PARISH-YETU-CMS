@@ -6,22 +6,22 @@
 <style>
 @font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:'Quicksand';font-weight:300 700;font-display:swap;src:url(/fonts/quicksand-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-:root{--bur:#6E1725;--gold:#C9A227;--ivory:#F7F3E8;--obs:#111315;--navy:#182A3A;--line:#E8E5DD;--grey:#8B8A84;--ink:#23262A;--green:#1E6B4F;--red:#B3261E;--red-t:#F8E3E1;--green-t:#E1EFE9;--gold-t:#F6EFD3;--sh2:0 12px 40px rgba(17,19,21,.18)}
+:root{--bur:#6E1725;--gold:#C9A227;--ivory:#FAF7F6;--obs:#2A1418;--navy:#4A0E19;--line:#ECE3E1;--grey:#7F6D6C;--ink:#3A2529;--green:#1E6B4F;--red:#B3261E;--red-t:#F8E3E1;--green-t:#E1EFE9;--gold-t:#F6EFD3;--sh2:0 12px 40px rgba(17,19,21,.18)}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Quicksand',system-ui,sans-serif;font-weight:500;color:var(--ink);background:var(--navy);min-height:100vh;display:grid;place-items:center;padding:24px 16px;-webkit-font-smoothing:antialiased}
 button,input{font-family:inherit;font-size:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.box{width:min(420px,100%);background:#fff;border-radius:14px;padding:30px 28px;box-shadow:var(--sh2)}
-.mark{display:flex;gap:10px;align-items:center;font-weight:800;letter-spacing:.06em;color:var(--navy);margin-bottom:22px}
-.mark span{width:36px;height:36px;border-radius:9px;background:var(--navy);display:grid;place-items:center}
-h1{font-size:22px;font-weight:800;color:var(--obs)}
-.sub{color:#5d6065;margin:6px 0 20px;font-size:14px}
+.box{width:min(380px,100%);background:#fff;border-radius:14px;padding:30px 28px;box-shadow:var(--sh2)}
+.mark{display:flex;gap:10px;align-items:center;font-weight:700;letter-spacing:.06em;color:var(--navy);margin-bottom:22px}
+.mark span{width:36px;height:40px;display:grid;place-items:center}
+h1{font-size:19px;font-weight:700;color:var(--obs)}
+.sub{color:#75605F;margin:6px 0 20px;font-size:14px}
 .fl{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .fl label{font-weight:700;font-size:13px}
-.inp{height:44px;font-size:15px;border:1px solid #D9D5C9;border-radius:9px;padding:0 12px;background:#fff;width:100%}
-.inp:focus{outline:2px solid var(--gold);border-color:var(--gold)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;width:100%;border-radius:9px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.inp{height:42px;font-size:14.5px;border:1px solid #E0D4D2;border-radius:9px;padding:0 12px;background:#fff;width:100%}
+.inp:focus{outline:0;border-color:var(--bur);box-shadow:0 0 0 3px rgba(110,23,37,.09)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;width:100%;border-radius:99px;border:1px solid var(--navy);background:var(--navy);color:#fff;font-weight:700;font-size:14px;cursor:pointer}
 .btn:hover{background:var(--obs)}.btn[disabled]{opacity:.6;pointer-events:none}
 .btn.ghost{background:#fff;color:var(--navy);margin-top:10px}
 .msg{padding:10px 12px;border-radius:9px;font-weight:700;font-size:13.5px;margin-bottom:14px;display:none;line-height:1.5}
@@ -40,10 +40,10 @@ h1{font-size:22px;font-weight:800;color:var(--obs)}
 <script>window.PARISHOS_PUBLIC=true;window.PageLoader={done:function(){}}</script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <main class="box">
-  <div class="mark"><span><svg width="20" height="20" viewBox="0 0 24 24"><path d="M10 2h4v7h7v4h-7v9h-4v-9H3V9h7z" fill="#C9A227"/></svg></span>PARISH YETU</div>
+  <div class="mark"><span><img src="/logo-mark.svg" alt="" width="31" height="36"></span>PARISH YETU</div>
   <h1>Platform console</h1>
   <p class="sub">For the Parish Yetu platform owner only.</p>
   <div class="msg" id="msg" role="alert"></div>

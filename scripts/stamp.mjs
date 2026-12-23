@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), check = process.argv.includes('--check');
-const SKIP = new Set(['node_modules', 'r2-worker', 'docs', 'scripts', 'tests']);
+const SKIP = new Set(['node_modules', 'r2-worker', 'docs', 'scripts', 'tests', 'PAMELA-WEB-APP']);
 const pages = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (SKIP.has(e.name) || e.name.startsWith('.') ? [] : pages(join(dir, e.name))) : e.name.endsWith('.html') ? [join(dir, e.name)] : []);
 const seen = {}, stale = [];

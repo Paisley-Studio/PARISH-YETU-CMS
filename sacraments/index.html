@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -22,7 +22,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){
@@ -41,7 +41,7 @@ const PFX={Baptism:'BAP',Confirmation:'CNF','First Communion':'FHC',Marriage:'MA
 const MIN=[...priestNames(),'Bishop (Confirmation)'];
 const personOpts=()=>DB.c('parishioners').map(p=>({v:p.id,l:p.name+' · '+p.memberNo}));
 function fieldsFor(t){const f=[{k:'personId',label:t==='Funeral'?'Linked parishioner (optional)':'Person',type:'select',options:personOpts,req:!['Funeral','Marriage'].includes(t)&&t!=='Other Records'},{k:'name',label:t==='Marriage'?'Couple (names)':'Name on record',hint:'Auto-filled from the linked person if left blank',w:0},{k:'date',label:'Date',type:'date',req:true},{k:'minister',label:'Minister',type:'select',options:MIN,blank:false},{k:'parish',label:'Parish'},{k:'status',label:'Status',type:'select',options:['Draft','Pending','Verified'],blank:false}];if(t==='Marriage')f.splice(2,0,{k:'spouse',label:'Spouse'});if(['Baptism','Confirmation'].includes(t))f.push({k:'godparent',label:t==='Baptism'?'Godparent':'Sponsor'});if(t==='Other Records')f.push({k:'subtype',label:'Record type',req:true,placeholder:'e.g. Reception into the Church'});f.push({k:'notes',label:'Notes',type:'textarea',w:1});return f}
-function tab(t){return p=>{p.innerHTML=`<div class="grid g4" style="margin-bottom:18px" id="k"></div><div class="card" id="t"></div>`;const kp=()=>{const r=DB.c('sacraments').filter(s=>s.type===t);$('#k',p).innerHTML=[UI.kpi({label:t+' records',count:r.length,cls:'k-bur',icon:'liturgy',sub:'In register'}),UI.kpi({label:'Verified',count:r.filter(x=>x.status==='Verified').length,cls:'k-green',sub:'Signed off by priest'}),UI.kpi({label:'Pending verification',count:r.filter(x=>x.status==='Pending').length,cls:'k-gold',sub:'Needs review'}),UI.kpi({label:'Registers',value:'Vol. '+(14+Math.floor(r.length/40)),cls:'k-navy',sub:'Current volume'})].join('')};kp();
+function tab(t){return p=>{p.innerHTML=`<div class="grid g4" style="margin-bottom:12px" id="k"></div><div class="card" id="t"></div>`;const kp=()=>{const r=DB.c('sacraments').filter(s=>s.type===t);$('#k',p).innerHTML=[UI.kpi({label:t+' records',count:r.length,cls:'k-bur',icon:'liturgy',sub:'In register'}),UI.kpi({label:'Verified',count:r.filter(x=>x.status==='Verified').length,cls:'k-green',sub:'Signed off by priest'}),UI.kpi({label:'Pending verification',count:r.filter(x=>x.status==='Pending').length,cls:'k-gold',sub:'Needs review'}),UI.kpi({label:'Registers',value:'Vol. '+(14+Math.floor(r.length/40)),cls:'k-navy',sub:'Current volume'})].join('')};kp();
  const T=UI.collection($('#t',p),{coll:'sacraments',noun:'Record',module:'Sacraments',addLabel:'Create '+t.toLowerCase()+' record',rowFilter:s=>s.type===t,fields:fieldsFor(t),size:'lg',export:'sacraments-'+t.toLowerCase().replace(/ /g,'-'),pageSize:8,search:s=>s.name+s.regNo+s.minister,placeholder:'Search name, register number or minister…',
   defaults:()=>({date:TODAY(),minister:MIN[0],parish:DB.load().parish.name,status:'Pending',type:t}),sort:'date',dir:-1,
   make:n=>{n.type=t;const seq=DB.c('sacraments').filter(s=>s.type===t).length+101;n.regNo=PFX[t]+'/'+new Date().getFullYear()+'/'+String(seq).padStart(3,'0');const per=DB.get('parishioners',n.personId);if(per&&!n.name)n.name=per.name;if(t==='Marriage'&&n.spouse&&per)n.name=per.name+' & '+n.spouse;if(!n.name)n.name='Unnamed record'},

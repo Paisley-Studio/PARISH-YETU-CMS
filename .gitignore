@@ -8,3 +8,6 @@ r2-credentials.txt
 *.local
 firestore-debug.log
 firebase-debug.log
+
+# reference projects kept beside the code, never part of this site
+PAMELA-WEB-APP/

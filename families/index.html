@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -22,7 +22,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 <script defer src="/js/family-tree.js?v=8e091e4e54"></script>
 
 <script defer>
@@ -40,7 +40,7 @@
 let T;
 const members=f=>DB.c('parishioners').filter(p=>p.familyId===f.id);
 function tree(f){const m=members(f),head=m.find(x=>x.id===f.headId)||m[0],sp=m.find(x=>x.role==='Spouse'),kids=m.filter(x=>x!==head&&x!==sp);const W=480,nw=130;let g='';const node=(p,x,y,c)=>`<g><rect x="${x}" y="${y}" width="${nw}" height="46" rx="10" fill="${c}"/><text x="${x+nw/2}" y="${y+20}" text-anchor="middle" style="fill:#fff;font-weight:700;font-size:11.5px">${esc(p.name.split(' ').slice(0,2).join(' '))}</text><text x="${x+nw/2}" y="${y+35}" text-anchor="middle" style="fill:#EBD3CD;font-size:10px">${esc(p.role||'Member')}</text></g>`;
- const hx=sp?W/2-nw-18:W/2-nw/2;if(head)g+=node(head,hx,10,'#6E1725');if(sp){g+=node(sp,W/2+18,10,'#182A3A');g+=`<line x1="${hx+nw}" x2="${W/2+18}" y1="33" y2="33" stroke="#C9A227" stroke-width="3"/><circle cx="${W/2}" cy="33" r="6" fill="#C9A227"/>`}
+ const hx=sp?W/2-nw-18:W/2-nw/2;if(head)g+=node(head,hx,10,'#6E1725');if(sp){g+=node(sp,W/2+18,10,'#A85E68');g+=`<line x1="${hx+nw}" x2="${W/2+18}" y1="33" y2="33" stroke="#C9A227" stroke-width="3"/><circle cx="${W/2}" cy="33" r="6" fill="#C9A227"/>`}
  if(kids.length){g+=`<line x1="${W/2}" x2="${W/2}" y1="56" y2="100" stroke="#C9A227" stroke-width="2"/>`;const gap=Math.min(150,(W-20)/kids.length);const sx=W/2-gap*(kids.length-1)/2;g+=`<line x1="${sx}" x2="${sx+gap*(kids.length-1)}" y1="100" y2="100" stroke="#C9A227" stroke-width="2"/>`;kids.forEach((k,i)=>{const x=sx+gap*i;g+=`<line x1="${x}" x2="${x}" y1="100" y2="118" stroke="#C9A227" stroke-width="2"/>`+node(k,x-nw/2+(kids.length>3?-8:0),118,'#1E6B4F')})}
  return `<svg viewBox="0 0 ${W} 180" class="ch-svg" role="img" aria-label="Family relationships">${g}</svg>`}
 function open(f){const m=members(f);const d=UI.drawer({title:f.name,sub:f.address,html:`<div class="flex wrap">${UI.bd(f.status)}<span class="chip">${esc(f.outstation)}</span><span class="chip p">${esc(Stats.sccName(f.sccId))}</span></div><div class="mt sec">Relationships</div>${tree(f)}<div class="mt sec">Members (${m.length})</div><div class="list">${m.map(p=>`<div class="li" style="cursor:pointer" data-p="${p.id}">${UI.av(p.name,p.id===f.headId?'b':'')}<div class="tx"><b>${esc(p.name)}</b><small>${esc(p.role||'Member')} · ${esc(p.memberNo)}</small></div>${UI.bd(p.status)}</div>`).join('')}</div>`,footer:can('write')?[{label:'Close',fn:c=>c()},{label:'Add member',cls:'p',fn:c=>{c();location.href='/parishioners#new'}}]:null});$$('[data-p]',d).forEach(e=>e.onclick=()=>{d.close();Profile.open(e.dataset.p)})}

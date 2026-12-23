@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -22,7 +22,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){
@@ -38,7 +38,7 @@
 
 const FUNDS=()=>DB.c('funds').map(f=>f.name);
 const METH=['M-Pesa','Cash','Bank','Cheque'];
-function inc(cats,label,def){return p=>{p.innerHTML=`<div class="grid g3 keep" style="margin-bottom:18px" id="k"></div><div class="card" id="t"></div>`;const rows=()=>DB.c('transactions').filter(t=>cats.includes(t.category));const kp=()=>{const r=rows();$('#k',p).innerHTML=[UI.kpi({label:label+' this month',count:sum(r.filter(t=>t.date.startsWith(Stats.mk(0))),t=>t.amount),fmt:'ksh',cls:'k-bur',sub:'Current month'}),UI.kpi({label:'Last 6 months',count:sum(r,t=>t.amount),fmt:'ksh',cls:'k-navy',sub:r.length+' entries'}),UI.kpi({label:'Average entry',count:sum(r,t=>t.amount)/Math.max(1,r.length),fmt:'ksh',cls:'k-gold',sub:'Per transaction'})].join('')};kp();
+function inc(cats,label,def){return p=>{p.innerHTML=`<div class="grid g3 keep" style="margin-bottom:12px" id="k"></div><div class="card" id="t"></div>`;const rows=()=>DB.c('transactions').filter(t=>cats.includes(t.category));const kp=()=>{const r=rows();$('#k',p).innerHTML=[UI.kpi({label:label+' this month',count:sum(r.filter(t=>t.date.startsWith(Stats.mk(0))),t=>t.amount),fmt:'ksh',cls:'k-bur',sub:'Current month'}),UI.kpi({label:'Last 6 months',count:sum(r,t=>t.amount),fmt:'ksh',cls:'k-navy',sub:r.length+' entries'}),UI.kpi({label:'Average entry',count:sum(r,t=>t.amount)/Math.max(1,r.length),fmt:'ksh',cls:'k-gold',sub:'Per transaction'})].join('')};kp();
  const T=UI.collection($('#t',p),{coll:'transactions',noun:label.replace(/s$/,''),module:'Finance',addLabel:'Record '+label.toLowerCase().replace(/s$/,''),label:t=>t.ref,rowFilter:t=>cats.includes(t.category),sort:'date',dir:-1,pageSize:8,export:label.toLowerCase(),after:kp,search:t=>t.source+t.ref+t.category,
   fields:[{k:'date',label:'Date',type:'date',req:true},{k:'category',label:'Category',type:'select',options:cats,blank:false},{k:'source',label:'Source / donor',req:true},{k:'fund',label:'Fund',type:'select',options:FUNDS,blank:false},{k:'amount',label:'Amount (KSh)',type:'number',req:true},{k:'method',label:'Method',type:'select',options:METH,blank:false}],defaults:()=>Object.assign({date:TODAY(),category:cats[0],fund:'General Fund',method:'M-Pesa',source:def||''},{}),make:n=>{n.ref='RC'+Math.floor(Math.random()*90000+10000)},
   validate:v=>v.amount>0?null:'Amount must be greater than zero',filters:[{key:'method',label:'All methods',options:METH},{key:'fund',label:'All funds',options:FUNDS}],
@@ -56,8 +56,8 @@ function funds(p){p.innerHTML=`<div class="card" id="t"></div>`;UI.collection($(
  cols:[{key:'name',label:'Fund',render:f=>`<b>${esc(f.name)}</b><br><small class="mini">${esc(f.purpose)}</small>`},{key:'restricted',label:'Type',render:f=>f.restricted?'<span class="bd p">Restricted</span>':'<span class="bd g">Unrestricted</span>'},{key:'bal',label:'Balance',val:f=>Stats.fundBalance(f),render:f=>`<b>${ksh(Stats.fundBalance(f))}</b>`}],del:false})}
 function budgets(p){const tot=sum(DB.c('budgets'),b=>b.budget);p.innerHTML=`<div class="card"><div class="ch"><div><h3>Budget vs actual</h3><small>Six-month period · ${ksh(tot)} total budget</small></div></div><div id="t"></div></div>`;UI.collection($('#t',p),{coll:'budgets',noun:'Budget line',module:'Finance',pageSize:10,search:b=>b.category,fields:[{k:'category',label:'Category',req:true},{k:'budget',label:'Budget (KSh)',type:'number',req:true}],
  cols:[{key:'category',label:'Category',render:b=>`<b>${esc(b.category)}</b>`},{key:'budget',label:'Budget',render:b=>ksh(b.budget)},{key:'a',label:'Actual',val:b=>Stats.budgetActual(b.category),render:b=>ksh(Stats.budgetActual(b.category))},{key:'v',label:'Variance',val:b=>b.budget-Stats.budgetActual(b.category),render:b=>{const v=b.budget-Stats.budgetActual(b.category);return `<b style="color:${v<0?'var(--red)':'var(--green)'}">${v<0?'−':''}${ksh(Math.abs(v))}</b>`}},{key:'u',label:'Used',sort:false,render:b=>{const u=Math.round(Stats.budgetActual(b.category)/b.budget*100);return `<div style="min-width:110px"><b>${u}%</b>${UI.bar(u,u>100?'':u>85?'y':'g')}</div>`}}]})}
-function banks(p){p.innerHTML=`<div class="grid g4" style="margin-bottom:18px">${DB.c('banks').map(b=>`<div class="kpi k-bar" style="min-height:110px"><div class="l">${esc(b.type)}</div><div class="v" style="font-size:22px">${ksh(b.balance)}</div><div class="s mu">${esc(b.name)}</div></div>`).join('')}</div><div class="card" id="t"></div>`;UI.collection($('#t',p),{coll:'banks',noun:'Account',module:'Finance',fields:[{k:'name',label:'Account name',req:true,w:1},{k:'number',label:'Account number'},{k:'type',label:'Type',type:'select',options:['Bank','Mobile Money','Cash'],blank:false},{k:'balance',label:'Balance (KSh)',type:'number'}],defaults:()=>({type:'Bank',balance:0}),cols:[{key:'name',label:'Account',render:b=>`<b>${esc(b.name)}</b>`},{key:'number',label:'Number'},{key:'type',label:'Type'},{key:'balance',label:'Balance',render:b=>`<b>${ksh(b.balance)}</b>`}],after:()=>setTimeout(()=>location.reload(),300)})}
-function recon(p){const r=DB.c('reconciliation'),un=r.filter(x=>!x.matched);p.innerHTML=`<div class="grid g3 keep" style="margin-bottom:18px">${[UI.kpi({label:'Unreconciled',count:un.length,cls:'k-line',dn:true,sub:'Bank lines to match'}),UI.kpi({label:'Reconciled',count:r.length-un.length,cls:'k-green',sub:'Matched to ledger'}),UI.kpi({label:'Difference',count:Math.abs(sum(un,x=>x.amount)),fmt:'ksh',cls:'k-gold',sub:'Unmatched total'})].join('')}</div><div class="card" id="t"></div>`;UI.table($('#t',p),{rows:()=>DB.c('reconciliation'),pageSize:10,search:x=>x.desc+x.ref,filters:[{key:'matched',label:'All lines',options:['Matched','Unmatched'],get:x=>x.matched?'Matched':'Unmatched'}],cols:[{key:'date',label:'Date',render:x=>fdate(x.date)},{key:'ref',label:'Bank ref'},{key:'desc',label:'Description'},{key:'amount',label:'Amount',render:x=>`<b style="color:${x.amount<0?'var(--red)':'var(--green)'}">${x.amount<0?'−':''}${ksh(Math.abs(x.amount))}</b>`},{key:'matched',label:'Status',render:x=>x.matched?'<span class="bd g">Matched</span>':'<span class="bd y">Unmatched</span>'}],actions:x=>can('write')&&!x.matched?[{label:'Match to ledger',fn:()=>{DB.upd('reconciliation',x.id,{matched:true},'Finance','Reconciled bank line');UI.toast('Line matched');p.innerHTML='';recon(p)}}]:[{label:'View only',fn:()=>UI.toast('Already reconciled')}]})}
+function banks(p){p.innerHTML=`<div class="grid g4" style="margin-bottom:12px">${DB.c('banks').map(b=>`<div class="kpi k-bar" style="min-height:110px"><div class="l">${esc(b.type)}</div><div class="v">${ksh(b.balance)}</div><div class="s mu">${esc(b.name)}</div></div>`).join('')}</div><div class="card" id="t"></div>`;UI.collection($('#t',p),{coll:'banks',noun:'Account',module:'Finance',fields:[{k:'name',label:'Account name',req:true,w:1},{k:'number',label:'Account number'},{k:'type',label:'Type',type:'select',options:['Bank','Mobile Money','Cash'],blank:false},{k:'balance',label:'Balance (KSh)',type:'number'}],defaults:()=>({type:'Bank',balance:0}),cols:[{key:'name',label:'Account',render:b=>`<b>${esc(b.name)}</b>`},{key:'number',label:'Number'},{key:'type',label:'Type'},{key:'balance',label:'Balance',render:b=>`<b>${ksh(b.balance)}</b>`}],after:()=>setTimeout(()=>location.reload(),300)})}
+function recon(p){const r=DB.c('reconciliation'),un=r.filter(x=>!x.matched);p.innerHTML=`<div class="grid g3 keep" style="margin-bottom:12px">${[UI.kpi({label:'Unreconciled',count:un.length,cls:'k-line',dn:true,sub:'Bank lines to match'}),UI.kpi({label:'Reconciled',count:r.length-un.length,cls:'k-green',sub:'Matched to ledger'}),UI.kpi({label:'Difference',count:Math.abs(sum(un,x=>x.amount)),fmt:'ksh',cls:'k-gold',sub:'Unmatched total'})].join('')}</div><div class="card" id="t"></div>`;UI.table($('#t',p),{rows:()=>DB.c('reconciliation'),pageSize:10,search:x=>x.desc+x.ref,filters:[{key:'matched',label:'All lines',options:['Matched','Unmatched'],get:x=>x.matched?'Matched':'Unmatched'}],cols:[{key:'date',label:'Date',render:x=>fdate(x.date)},{key:'ref',label:'Bank ref'},{key:'desc',label:'Description'},{key:'amount',label:'Amount',render:x=>`<b style="color:${x.amount<0?'var(--red)':'var(--green)'}">${x.amount<0?'−':''}${ksh(Math.abs(x.amount))}</b>`},{key:'matched',label:'Status',render:x=>x.matched?'<span class="bd g">Matched</span>':'<span class="bd y">Unmatched</span>'}],actions:x=>can('write')&&!x.matched?[{label:'Match to ledger',fn:()=>{DB.upd('reconciliation',x.id,{matched:true},'Finance','Reconciled bank line');UI.toast('Line matched');p.innerHTML='';recon(p)}}]:[{label:'View only',fn:()=>UI.toast('Already reconciled')}]})}
 
 /* Financial extracts — read-only views of money flowing through
    events, seminars, catechesis, projects and registrations.
@@ -79,14 +79,14 @@ function extracts(p){
   const totalProjects = sum(projects, pr => projectSpend(pr.id));
 
   p.innerHTML = `
-    <div class="grid g4 keep" style="margin-bottom:18px">
+    <div class="grid g4 keep" style="margin-bottom:12px">
       ${UI.kpi({label:'Event income (all time)', count:totalEvents, fmt:'ksh', cls:'k-bur', sub:events.length+' events'})}
       ${UI.kpi({label:'Seminar fees collected', count:totalSeminars, fmt:'ksh', cls:'k-navy', sub:seminars.length+' seminars'})}
       ${UI.kpi({label:'Catechesis contributions', count:totalCatechesis, fmt:'ksh', cls:'k-gold', sub:catechesis.length+' programmes'})}
       ${UI.kpi({label:'Project expenditure', count:totalProjects, fmt:'ksh', cls:'k-bar', sub:projects.length+' projects'})}
     </div>
 
-    <div class="alert" style="margin-bottom:18px">
+    <div class="alert" style="margin-bottom:12px">
       ${ic('lock')}
       <span>These are read-only extracts from other modules. You can see the financial side of every event, seminar, catechesis programme and project, but you cannot create or edit the parent records.</span>
     </div>

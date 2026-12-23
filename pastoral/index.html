@@ -3,7 +3,7 @@
 
 
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/app.css?v=48ad403bfe">
+<link rel="stylesheet" href="/css/app.css?v=b31712e5b4">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -22,7 +22,7 @@
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script defer src="/js/firebase-config.js?v=2c318c1bec"></script>
 <script defer src="/js/firebase-init.js?v=66261f388b"></script>
-<script defer src="/js/core.js?v=ce09851edf"></script>
+<script defer src="/js/core.js?v=fa4f949377"></script>
 
 <script defer>
 (function(){
@@ -38,7 +38,7 @@
 
 const CATS=['Home Visit','Hospital Visit','Bereavement','Counselling','Prayer Request','Family Support','Elderly Care','Follow-up'];
 const fields=[{k:'category',label:'Category',type:'select',options:CATS,req:true,blank:false},{k:'personId',label:'Parishioner',type:'select',options:()=>DB.c('parishioners').map(p=>({v:p.id,l:p.name})),req:true},{k:'summary',label:'Summary',type:'textarea',req:true,w:1},{k:'priority',label:'Priority',type:'select',options:['High','Medium','Low'],blank:false},{k:'status',label:'Status',type:'select',options:['Open','In Progress','Escalated','Closed'],blank:false},{k:'assignee',label:'Assigned to',type:'select',options:()=>[...priestNames(),'Pastoral Team'],blank:false},{k:'notes',label:'Confidential notes',type:'textarea',w:1}];
-const priv=`<div class="alert lock" style="margin-bottom:18px">${ic('lock')}<span><b>Confidential pastoral records.</b> Visible to authorised clergy only. Every view and change is recorded in the audit log.</span></div>`;
+const priv=`<div class="alert lock" style="margin-bottom:12px">${ic('lock')}<span><b>Confidential pastoral records.</b> Visible to authorised clergy only. Every view and change is recorded in the audit log.</span></div>`;
 function list(filterFn,label){return p=>{p.innerHTML=priv+`<div class="card" id="t"></div>`;
  UI.collection($('#t',p),{coll:'pastoralCases',noun:'Case',module:'Pastoral',addLabel:'Open '+label,fields,size:'lg',rowFilter:filterFn,pageSize:8,sort:'opened',dir:-1,export:'pastoral-cases',label:c=>c.category+' — '+c.summary,
   defaults:()=>({category:label==='case'?'Home Visit':label==='prayer request'?'Prayer Request':'Home Visit',priority:'Medium',status:'Open',assignee:priestNames()[0],opened:TODAY(),confidential:true}),
@@ -47,7 +47,7 @@ function list(filterFn,label){return p=>{p.innerHTML=priv+`<div class="card" id=
   onRow:c=>{const per=Stats.person(c.personId)||{};DB.log('Pastoral','Viewed confidential case',null,c.category,'Pastoral access');UI.drawer({title:c.category,sub:'Confidential case · '+fdate(c.opened),html:`<div class="alert lock">${ic('lock')}<span>Confidential — clergy only</span></div><dl class="dl mt"><dt>Person</dt><dd>${esc(per.name||'—')}</dd><dt>Priority</dt><dd>${UI.bd(c.priority)}</dd><dt>Status</dt><dd>${UI.bd(c.status)}</dd><dt>Assigned to</dt><dd>${esc(c.assignee)}</dd><dt>Summary</dt><dd>${esc(c.summary)}</dd><dt>Notes</dt><dd>${esc(c.notes||'No notes recorded.')}</dd></dl><div class="mt sec">Case timeline</div><div class="tl"><div class="e"><b>Case opened</b><small>${fdate(c.opened)}</small></div><div class="e"><b>Assigned to ${esc(c.assignee)}</b><small>${fdate(c.opened)}</small></div></div>`})},
   rowActions:(c,rf)=>[{label:'Mark in progress',fn:()=>{DB.upd('pastoralCases',c.id,{status:'In Progress'},'Pastoral','Case in progress');UI.toast('Case updated');rf()}},{label:'Close case',fn:()=>{DB.upd('pastoralCases',c.id,{status:'Closed'},'Pastoral','Case closed');UI.toast('Case closed');rf()}}]})}}
 App.start({file:'/pastoral',mod:'pastoral',crumb:'Pastoral Care',group:'Pastoral',title:'Pastoral Care',subtitle:'Private case management for visits, bereavement, counselling and prayer — handled with care and confidentiality.',
- render:host=>{const c=DB.c('pastoralCases');host.innerHTML=`<div class="grid g4" style="margin-bottom:18px" id="k"></div><div id="v"></div>`;$('#k',host).innerHTML=[UI.kpi({label:'Open cases',count:c.filter(x=>x.status!=='Closed').length,icon:'lock',cls:'k-bur',sub:'Confidential'}),UI.kpi({label:'High priority',count:c.filter(x=>x.priority==='High'&&x.status!=='Closed').length,cls:'k-line',dn:true,sub:'Needs prompt follow-up'}),UI.kpi({label:'Escalated',count:c.filter(x=>x.status==='Escalated').length,cls:'k-gold',sub:'With parish priest'}),UI.kpi({label:'Closed this season',count:c.filter(x=>x.status==='Closed').length,cls:'k-green',sub:'Resolved'})].join('');
+ render:host=>{const c=DB.c('pastoralCases');host.innerHTML=`<div class="grid g4" style="margin-bottom:12px" id="k"></div><div id="v"></div>`;$('#k',host).innerHTML=[UI.kpi({label:'Open cases',count:c.filter(x=>x.status!=='Closed').length,icon:'lock',cls:'k-bur',sub:'Confidential'}),UI.kpi({label:'High priority',count:c.filter(x=>x.priority==='High'&&x.status!=='Closed').length,cls:'k-line',dn:true,sub:'Needs prompt follow-up'}),UI.kpi({label:'Escalated',count:c.filter(x=>x.status==='Escalated').length,cls:'k-gold',sub:'With parish priest'}),UI.kpi({label:'Closed this season',count:c.filter(x=>x.status==='Closed').length,cls:'k-green',sub:'Resolved'})].join('');
   UI.tabs($('#v',host),[{label:'All Cases',render:list(()=>true,'case')},{label:'Prayer Requests',render:list(x=>x.category==='Prayer Request','prayer request')},{label:'Visits',render:list(x=>['Home Visit','Hospital Visit','Elderly Care'].includes(x.category),'visit')},{label:'Bereavement & Support',render:list(x=>['Bereavement','Counselling','Family Support','Follow-up'].includes(x.category),'support case')}]);
   setTimeout(function(){ if(window.PageLoader) PageLoader.done(); }, 60)}});
 

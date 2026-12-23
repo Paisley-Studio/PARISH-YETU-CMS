@@ -250,6 +250,7 @@ It never renames a parish, changes an existing slug, or touches nested records.
 css/app.css                       styles shared by every signed-in page
 js/public.js                      read-only public data (homepage, parish websites) without the Firebase SDK
 js/vendor/                        Firebase SDK in one file (rebuild: scripts/build-vendor.mjs)
+scripts/site/                     text, logo and page list of the public pages; "npm run site" writes the pages (header/footer: css/shell.css)
 scripts/stamp.mjs                 run "npm run stamp" after editing js/ or css/: refreshes the ?v= in every page (files are cached for a year)
 js/slug.js                        slug / duplicate-key rules (copied to r2-worker/src/slug.js: npm run sync-slug)
 r2-worker/                        Cloudflare Worker: backend API + R2

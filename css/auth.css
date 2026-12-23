@@ -1,0 +1,67 @@
+/* PARISH YETU - layout of the sign-in and registration pages. The left panel is a church window, the right side is used
+   edge to edge. Loaded after each page's own styles. */
+.lg{grid-template-columns:minmax(330px,31vw) minmax(0,1fr)}
+.lv{height:100vh;position:sticky;top:0;padding:28px 36px 32px;gap:22px}
+.lv .win{display:block;position:static;flex:1;min-height:0;width:100%;height:auto;opacity:1;object-fit:contain;object-position:50% 100%}
+.lv .hero{margin:0;max-width:none;flex:none}
+.lv h1{font-size:25px}.lv p{font-size:14px;line-height:1.6;margin-top:8px}.lv ul{display:none}
+.rv{display:flex;flex-direction:column;place-items:initial;padding:0 clamp(24px,3.4vw,60px) 32px}
+.back{position:static;align-self:flex-end;padding:22px 0 0;font-size:13.5px;flex:none}
+.box{width:100%;flex:1;display:flex;flex-direction:column;margin-top:-20px}
+.box h2{font-size:26px}.box>p{margin:4px 0 20px}
+.fl .inp{height:48px;padding:0 15px;border-radius:11px}
+.btn.big{height:48px}
+
+/* staff: offices three across, filling the page; the member links take the last two places */
+#step1:not(.hide){flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(132px,1fr);gap:14px}
+#step1 .sec{display:none}#step1 .offices{display:contents}
+.office{justify-content:space-between;padding:20px;border-radius:16px;gap:12px}
+.office .oi{width:42px;height:42px;border-radius:12px}.office .oi svg{width:21px;height:21px}
+.office .oname{font-size:16px;display:block}.office .odesc{font-size:13px;margin-top:-6px}
+.office .oi{margin-bottom:auto}
+#step1 .alt{grid-column:span 2;margin:0;padding:20px 24px;border-radius:16px;background:var(--bur-t);display:flex;flex-direction:column;justify-content:center;text-align:left;font-size:14.5px;line-height:2}
+
+/* forms in two columns */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 22px;align-items:start}
+.cols>.w,.cols>.divider,.cols>.alt{grid-column:1/-1}
+.cols .go{align-self:end;margin-bottom:14px}
+.cols>.btn.gg{margin-top:26px}
+.next{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:auto;padding-top:26px;list-style:none}
+.next li{padding:18px 20px;border-radius:16px;background:var(--bur-t);color:#75605F;font-size:13.5px;line-height:1.5}
+.next b{display:block;margin-bottom:3px;color:var(--obs);font-size:15px}.next i{display:block;margin-bottom:10px;color:var(--gold2);font:600 21px/1 'Quicksand',system-ui,sans-serif}
+.tiles{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:stretch}
+.tiles .main{display:flex;flex-direction:column;justify-content:center;padding:clamp(22px,2.6vw,42px);border:1px solid var(--line);border-radius:20px}
+.tiles .side{display:grid;grid-auto-rows:1fr;gap:14px}
+.tiles .side a{display:flex;flex-direction:column;justify-content:center;padding:20px 24px;border-radius:20px;background:var(--bur-t,#F7ECEB);color:#75605F;font-size:14px;transition:background .25s,color .25s,transform .4s cubic-bezier(.16,1,.3,1)}
+.tiles .side a b{margin-bottom:3px;font-size:17px;color:var(--bur)}.tiles .side a:hover{background:var(--bur);color:#EBD3CF;transform:translateX(4px)}.tiles .side a:hover b{color:#fff}
+.tiles .side a:nth-child(2){background:var(--gold-t)}.tiles .side a:nth-child(3){background:var(--green-t)}.tiles .side a:nth-child(3) b{color:var(--green)}.tiles .side a:nth-child(2) b{color:#7a6210}.tiles .side a:hover b,.tiles .side a:nth-child(n):hover b{color:#fff}.tiles .side a:nth-child(n):hover{background:var(--bur)}
+#req:not(.hide){flex:1;display:flex;flex-direction:column}#req form{flex:1;grid-template-rows:auto auto auto 1fr auto}#req .fl:has(.ta){height:100%}#req .ta{flex:1;min-height:150px;border-radius:11px}#req:not(.hide)~.next,.box:has(#req:not(.hide))>#sub{display:none}
+.main .alert{margin-bottom:18px}
+
+/* pages without the split markup: owner console, station link */
+body.solo{display:block;padding:0 0 0 max(330px,31vw);background:#fff}
+body.solo::before{content:"";position:fixed;inset:0 auto 0 0;width:max(330px,31vw);background:#4A0E19 url(/auth-window.svg) 50% calc(100% - 32px)/calc(100% - 72px) calc(100% - 130px) no-repeat}
+body.solo .box{min-height:100vh;margin:0;padding:32px clamp(24px,5vw,90px);border-radius:0;box-shadow:none}body.solo .box h1{font-size:26px;font-weight:600}body.solo .tiles .side a{text-decoration:none}
+body.solo .box .mark{position:fixed;left:32px;top:24px;margin:0;color:#fff}
+body.solo .top{position:fixed;left:14px;top:8px;margin:0}body.solo .top b,body.solo .top small{color:#fff}
+body.solo .wrap{max-width:none;padding:0}body.solo .wrap .card{display:flex;flex-direction:column;min-height:100vh;border:0;border-radius:0}body.solo .wrap .body{flex:1;padding:26px 36px}body.solo .wrap .head{padding:30px 36px 20px}body.solo .wrap .steps,body.solo .wrap .foot{padding-left:36px;padding-right:36px}
+body.solo .roles{grid-template-columns:1fr 1fr}body.solo .state{margin:auto}
+
+/* parish registration */
+.shell .rail{padding-bottom:22px;gap:22px}.shell .rail .win{flex:1;min-height:0;width:100%;object-fit:contain;object-position:50% 100%}.shell .rail .foot{margin:0}
+.shell main{max-width:none;padding:32px clamp(24px,3.4vw,60px) 40px}.shell .sub{max-width:none}
+
+@media(max-width:1180px) and (min-width:901px){.tiles{grid-template-columns:1fr}.tiles .side{grid-template-columns:repeat(3,1fr)}}
+@media(max-height:640px){.shell .rail .win{display:none}}
+@media(max-width:980px){.shell .rail .win{display:none}}
+@media(max-width:900px){
+  .lg{grid-template-columns:minmax(0,1fr)}
+  .lv{position:relative;height:auto;padding:18px 20px}.lv .win{display:none}
+  .rv{padding:0 20px 32px}.back{position:absolute;top:0;right:20px}.box{margin-top:28px}.box h2{font-size:22px}
+  .cols,.tiles,.next{grid-template-columns:minmax(0,1fr)}.cols>.btn.gg{margin-top:0}.tiles .main{padding:0;border:0}
+  .tiles .side a{padding:16px 18px}.next{padding-top:24px}
+  #step1:not(.hide){grid-template-columns:1fr 1fr;grid-auto-rows:auto;gap:10px}.office{padding:14px}.office .oi{width:34px;height:34px}.office .oname{font-size:14.5px}
+  #step1 .alt{grid-column:1/-1}
+  body.solo{padding:76px 0 0}body.solo::before{position:absolute;inset:0 0 auto;width:auto;height:76px;background-image:none}body.solo .top,body.solo .box .mark{position:absolute;top:8px;left:0}body.solo .box .mark{left:20px;top:18px}
+  body.solo .box,body.solo .wrap .card{min-height:0}body.solo .roles{grid-template-columns:1fr}body.solo .wrap .body,body.solo .wrap .head{padding-left:20px;padding-right:20px}
+}

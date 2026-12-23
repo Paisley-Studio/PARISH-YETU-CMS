@@ -72,7 +72,7 @@ a{color:var(--bur)}
 .pane{animation:in .25s ease}@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (max-width:600px){.two{grid-template-columns:1fr}.head,.body,.foot,.steps{padding-left:18px;padding-right:18px}.steps span em{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><link rel="stylesheet" href="/css/auth.css?v=ae6bdeddaa"></head><body class="solo">
 <header class="top"><span class="mark"><img src="/logo-mark.svg" alt="" width="36" height="42"></span><div><b>PARISH YETU</b><small>Station onboarding</small></div></header>
 <main class="wrap"><div class="card" id="app"><div class="load" role="status" aria-label="Loading"><i></i></div></div></main>
 
@@ -140,14 +140,14 @@ function draw(){
   bind(()=>{const f=val('fn'),l=val('ln');mark('fn',!NAME.test(f));mark('ln',!NAME.test(l));if(!NAME.test(f))return err('Enter your first name (letters only).');if(!NAME.test(l))return err('Enter your last name (letters only).');V.firstName=f;V.lastName=l;step++;draw()});
  }else if(step===2){
   shell(`<h2>How to reach you</h2><p class="lead">Your phone number is your sign-in. The email is optional.</p>
-   <div class="fl"><label for="ph">Phone number (your sign-in)</label><input class="inp" id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712345678" maxlength="20" value="${esc(V.phone)}"><small>Kenyan mobile numbers: 07…, 01… or +254…</small></div>
-   <div class="fl"><label for="em">Email (optional)</label><input class="inp" id="em" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" value="${esc(V.email)}"><small>Used only to contact you. You do not need an email to sign in.</small></div>`,nav(true,true));
+   <div class="two"><div class="fl"><label for="ph">Phone number (your sign-in)</label><input class="inp" id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="0712345678" maxlength="20" value="${esc(V.phone)}"><small>Kenyan mobile numbers: 07…, 01… or +254…</small></div>
+   <div class="fl"><label for="em">Email (optional)</label><input class="inp" id="em" type="email" autocomplete="email" maxlength="160" placeholder="you@example.com" value="${esc(V.email)}"><small>Used only to contact you. You do not need an email to sign in.</small></div></div>`,nav(true,true));
   document.getElementById('ph').focus();
   bind(()=>{const p=val('ph'),e=val('em');const ok=Phone.norm(p);mark('ph',!ok);if(!ok)return err('Enter a valid Kenyan mobile number, e.g. 0712345678.');const eb=e&&!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e);mark('em',eb);if(eb)return err('Enter a valid email address, or leave it empty.');V.phone=p;V.email=e;step++;draw()});
  }else if(step===3){
   shell(`<h2>Choose a password</h2><p class="lead">At least 8 characters with letters and numbers. Do not use your phone number.</p>
-   <div class="fl"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="new-password" maxlength="128"></div>
-   <div class="fl"><label for="pw2">Repeat the password</label><input class="inp" id="pw2" type="password" autocomplete="new-password" maxlength="128"></div>`,nav(true,true));
+   <div class="two"><div class="fl"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="new-password" maxlength="128"></div>
+   <div class="fl"><label for="pw2">Repeat the password</label><input class="inp" id="pw2" type="password" autocomplete="new-password" maxlength="128"></div></div>`,nav(true,true));
   document.getElementById('pw').focus();
   bind(()=>{const a=document.getElementById('pw').value,b=document.getElementById('pw2').value;const pr=Phone.problem(a,Phone.norm(V.phone));mark('pw',!!pr);if(pr)return err(pr);mark('pw2',a!==b);if(a!==b)return err('The two passwords do not match.');V.password=a;step++;draw()});
  }else{

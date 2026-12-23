@@ -34,7 +34,7 @@ h1{font-size:19px;font-weight:700;color:var(--obs)}
 .chk{display:flex;gap:8px;align-items:center;font-weight:600}.chk input{accent-color:var(--navy);width:16px;height:16px}
 .foot{margin-top:18px;font-size:12px;color:var(--grey);font-weight:600;text-align:center}
 .hide{display:none!important}
-</style></head><body>
+</style><link rel="stylesheet" href="/css/auth.css?v=ae6bdeddaa"></head><body class="solo">
 
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script>window.PARISHOS_PUBLIC=true;window.PageLoader={done:function(){}}</script>
@@ -46,6 +46,7 @@ h1{font-size:19px;font-weight:700;color:var(--obs)}
   <div class="mark"><span><img src="/logo-mark.svg" alt="" width="31" height="36"></span>PARISH YETU</div>
   <h1>Platform console</h1>
   <p class="sub">For the Parish Yetu platform owner only.</p>
+  <div class="tiles"><div class="main">
   <div class="msg" id="msg" role="alert"></div>
 
   <form id="f" novalidate>
@@ -58,7 +59,7 @@ h1{font-size:19px;font-weight:700;color:var(--obs)}
   <div id="other" class="hide">
     <button class="btn ghost" type="button" id="out">Sign out and use another account</button>
   </div>
-  <p class="foot">Parish staff sign in at <a href="/admin" style="color:inherit">/admin</a>.</p>
+  </div><div class="side"><a href="/admin"><b>Parish staff</b>Priests, secretaries, finance and leaders sign in here.</a><a href="/"><b>Parish Yetu</b>Back to the public website.</a></div></div>
 </main>
 
 <script defer>

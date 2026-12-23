@@ -81,7 +81,7 @@ body{background:var(--ivory)}
   .lv .win,.lv ul,.lv::after{display:none}
 }
 
-</style></head><body>
+</style><link rel="stylesheet" href="/css/auth.css?v=ae6bdeddaa"></head><body>
 
 <script defer src="/js/vendor/firebase-10.14.1.js?v=78fb9a123e"></script>
 <script>window.PARISHOS_PUBLIC=true</script>
@@ -92,7 +92,7 @@ body{background:var(--ivory)}
 <div class="lg">
  <section class="lv" aria-label="Parish Yetu">
   <!-- shell:logo --><a class="mark" href="/" aria-label="Parish Yetu, home"><svg class="py-mark" viewBox="0 0 60 70" aria-hidden="true" focusable="false"><clipPath id="py-l"><path d="M4 68V31C4 17 17 7 30 2C43 7 56 17 56 31V68Z"/></clipPath><g clip-path="url(#py-l)"><path fill="#F3E2AE" d="M0 0H60V41H0z"/><path fill="#8A2434" d="M0 10L9.500 14C9.500 28 19 37 30 41V54H0z"/><path fill="#5A111D" d="M0 27H11.500C15 33.500 21.500 38 30 41V46L0 58z"/><path fill="#A8394A" d="M0 58L30 46V70H0z"/><path fill="#6E1725" d="M60 10L50.500 14C50.500 28 41 37 30 41V54H60z"/><path fill="#8A2434" d="M60 27H48.500C45 33.500 38.500 38 30 41V46L60 58z"/><path fill="#6E1725" d="M60 58L30 46V70H60z"/></g><path d="M30 68V41M30 41C19 37 9.500 28 9.500 14M30 41C41 37 50.500 28 50.500 14" fill="none" stroke="#C9A227" stroke-width="3.600" clip-path="url(#py-l)"/><path d="M4 68V31C4 17 17 7 30 2C43 7 56 17 56 31V68Z" fill="none" stroke="#C9A227" stroke-width="3.600" stroke-linejoin="round"/><path d="M30 10.500V29M23.500 17H36.500" stroke="#6E1725" stroke-width="3.600" stroke-linecap="round"/></svg><svg class="py-word" viewBox="-3 -3 339 46" aria-hidden="true" focusable="false" fill="none" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"><g stroke="#fff"><path d="M0 40V0H11A11.500 11.500 0 0 1 11 23H0" transform="translate(0 0)"/><path d="M0 40V21C0 10 7 4 13.500 0C20 4 27 10 27 21V40M0 27H27" transform="translate(34 0)"/><path d="M0 40V0H11A11.500 11.500 0 0 1 11 23H0M11 23L23.500 40" transform="translate(72 0)"/><path d="M0 0V40" transform="translate(107 0)"/><path d="M20.500 6.500C18.500 2.500 15 0 11 0C5 0 .8 4 .8 9.600C.8 21 22 17.500 22 30C22 36 17.500 40 11.200 40C5.500 40 1.500 37 0 32.500" transform="translate(118 0)"/><path d="M0 0V40M25 0V40M0 21H25" transform="translate(151 0)"/></g><g stroke="#E3C878"><path d="M14 40V22M14 22C5 18.500 0 11 0 0M14 22C23 18.500 28 11 28 0" transform="translate(201 0)"/><path d="M19 0H0V40H19M0 20H15.500" transform="translate(240 0)"/><path d="M0 0H26M13 0V40" transform="translate(270 0)"/><path d="M0 0V27A13 13 0 0 0 26 27V0" transform="translate(307 0)"/></g></svg></a><!-- /shell:logo -->
-  <svg class="win" viewBox="0 0 440 520" aria-hidden="true"><path d="M60 520V200Q60 40 220 20Q380 40 380 200V520Z" fill="#5A111D"/><path d="M100 520V210Q100 80 220 60Q340 80 340 210V520Z" fill="#7B2231"/><path d="M140 400V230Q140 130 220 110Q300 130 300 230V400Z" fill="#C9A227" opacity=".95"/><path d="M220 110V400M140 250H300M150 190L290 330M290 190L150 330" stroke="#5A111D" stroke-width="7" fill="none"/><circle cx="220" cy="250" r="26" fill="#5A111D"/><path d="M214 232h12v14h14v12h-14v14h-12v-14h-14v-12h14z" fill="#C9A227"/></svg>
+  <img class="win" src="/auth-window.svg" alt="" width="400" height="540">
   <div class="hero">
     <h1>Welcome back to your parish.</h1>
     <p>Sign in to see Mass times, giving, your family and everything happening in your church community.</p>
@@ -110,6 +110,7 @@ body{background:var(--ivory)}
    <p>Use your parish account. You can sign in with Google or the email and password you registered with.</p>
    <div class="err" id="err" role="alert"></div>
 
+   <div class="tiles"><div class="main">
    <button class="btn gg big" id="gbtn" type="button">
      <svg class="glogo" viewBox="0 0 48 48" aria-hidden="true">
        <path fill="#EA4335" d="M24 9.5c3.54 0 6.7 1.22 9.19 3.6l6.87-6.87C35.86 2.4 30.36 0 24 0 14.64 0 6.55 5.4 2.55 13.3l7.99 6.2C12.4 13.4 17.75 9.5 24 9.5z"/>
@@ -122,13 +123,13 @@ body{background:var(--ivory)}
 
    <div class="divider">OR</div>
 
-   <form id="f" novalidate onsubmit="return false">
+   <form id="f" novalidate onsubmit="this.dataset.early=1;return false">
     <div class="fl"><label for="em">Email or phone number</label><input class="inp" id="em" type="text" inputmode="email" autocomplete="username" placeholder="you@example.com or 0712345678"></div>
     <div class="fl"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="Your password"></div>
     <div class="row"><label class="chk"><input type="checkbox" id="rm" checked> Remember me</label><a href="#" id="fg" style="color:var(--bur);font-weight:700">Forgot password?</a></div>
     <button class="btn p big" type="submit" id="go">Sign in</button>
    </form>
-   <p class="alt">New to your parish? <a href="/register">Create a member account</a></p>
+   </div><div class="side"><a href="/register"><b>New to your parish?</b>Create a member account and join your church.</a><a href="/admin"><b>Parish staff</b>Priests, secretaries, finance and leaders sign in here.</a><a href="/register-parish"><b>Register a parish</b>Bring your whole parish online in five steps.</a></div></div>
   </div>
  </section>
 </div>
@@ -185,6 +186,9 @@ body{background:var(--ivory)}
       show(authMsg(x)); b.disabled = false; b.textContent = 'Sign in';
     }
   });
+
+  /* Pressed before the page was ready: sign in now instead of losing the press. */
+  if ($('#f').dataset.early) $('#f').requestSubmit();
 
   /* ---------- Google ---------- */
   $('#gbtn').addEventListener('click', async () => {

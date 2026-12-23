@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { windowArt } from './site/window.mjs';
 import { mark, logo, appIcon } from './site/brand.mjs';
 import { PAGES, NAV, CONTACT_EMAIL } from './site/pages.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), SITE = 'https://www.parishyetu.church', YEAR = 2026;
@@ -86,5 +87,6 @@ for (const f of ['login', 'register', 'join', 'admin']) {
 }
 const svg = s => s.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ') + '\n';
 put('favicon.svg', appIcon() + '\n');
+put('auth-window.svg', windowArt());
 put('logo-mark.svg', svg(mark('m')));
 console.log(PAGES.length + ' public pages written.');

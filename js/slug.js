@@ -20,7 +20,7 @@
     'governance', 'masses', 'ministries', 'parishioners', 'pastoral', 'platform', 'projects', 'reports', 'sacraments',
     'scc', 'sermons', 'setup', 'website',
     // public pages
-    'find', 'members', 'features', 'faq', 'how-it-works', 'cookies', 'news', 'countries', 'partners', 'careers'
+    'find', 'members', 'paisley', 'features', 'faq', 'how-it-works', 'cookies', 'news', 'countries', 'partners', 'careers'
   ];
 
   function fold(s) {

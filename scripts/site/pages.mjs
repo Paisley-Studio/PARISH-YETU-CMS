@@ -1,4 +1,5 @@
 /* Content of the public pages. Edit here, then: npm run site */
+import { paisley, paisleyHead, paisleyFoot, paisleyLd } from './paisley.mjs';
 import { mark } from './brand.mjs';
 
 /* Public contact address. While it is empty no address is shown anywhere. */
@@ -163,6 +164,7 @@ export const PAGES = [
   { path: '/about', title: 'About Parish Yetu', desc: 'Parish Yetu means “our parish” in Swahili: one online home for Catholic parishes, built the way the Church is organised.', body: about },
   { path: '/help', title: 'Help and questions | Parish Yetu', desc: 'How to find your parish, join your church, request a certificate, reset your password or register a parish on Parish Yetu.', body: help, ld: { '@type': 'FAQPage', mainEntity: FAQ.flatMap(x => x[1]).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: plain(a) } })) } },
   { path: '/contact', title: 'Contact | Parish Yetu', desc: 'Who to contact about your membership, a church that is not listed, registering a parish or signing in.', body: contact },
+  { path: '/paisley', title: 'Paisley Kreatives Agency | Builders of Parish Yetu', desc: 'The agency that designs, builds and maintains Parish Yetu. Websites and management systems for parishes, estates, schools, shops and more.', body: paisley, ld: paisleyLd, cls: 'pk', css: '/css/paisley.css', color: '#11281E', js: ['/js/paisley.js'], header: paisleyHead, footer: paisleyFoot },
   { path: '/privacy', title: 'Privacy | Parish Yetu', desc: 'What Parish Yetu keeps about you, who can see it, where it is stored and what you can ask for.', body: privacy },
   { path: '/terms', title: 'Terms of use | Parish Yetu', desc: 'The rules for using Parish Yetu, in plain words.', body: terms },
 ];

@@ -24,9 +24,9 @@ const footer = `<footer class="foot"><div class="in">
     <div class="cta"><b class="t">Is your parish here yet?</b><p>Register it in five short steps.</p><a class="pill w s" href="/register-parish">Register your parish</a></div>
   </div>
   <div class="fbase"><span>© ${YEAR} Parish Yetu. All rights reserved.</span><nav aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div>
-  <div class="credit">Built and maintained by <b>Paisley Kreatives Agency</b></div>
-</div></footer>
-<button class="totop" type="button" aria-label="Back to top"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7.500 6 3.500l4 4"/></svg><i></i></button>`;
+  <div class="credit">Built and maintained by <a href="/paisley"><b>Paisley Kreatives Agency</b></a></div>
+</div></footer>`;
+const toTop = `<button class="totop" type="button" aria-label="Back to top"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7.500 6 3.500l4 4"/></svg><i></i></button>`;
 
 const ORG = { '@type': 'Organization', '@id': SITE + '/#organization', name: 'Parish Yetu', alternateName: 'ParishYetu', url: SITE + '/', logo: SITE + '/logo.png', slogan: 'Our parish, our church', ...(CONTACT_EMAIL && { email: CONTACT_EMAIL }) };
 const page = p => {
@@ -44,7 +44,7 @@ const page = p => {
 <title>${at(p.title)}</title>
 <meta name="description" content="${at(p.desc)}">
 <meta name="robots" content="index,follow,max-image-preview:large">
-<meta name="theme-color" content="#6E1725">
+<meta name="theme-color" content="${p.color || '#6E1725'}">
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Parish Yetu">
@@ -61,18 +61,19 @@ const page = p => {
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/fonts/quicksand-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/css/shell.css">
-<link rel="stylesheet" href="/css/site.css">${p.fs ? '\n<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>' : ''}
+<link rel="stylesheet" href="/css/site.css">${p.css ? `\n<link rel="stylesheet" href="${p.css}">` : ''}${p.fs ? '\n<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>' : ''}
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 <script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"selector_matches":".links a"}]},"eagerness":"moderate"}]}</script>
 ${['/js/site.js', ...(p.js || [])].map(j => `<script defer src="${j}"></script>`).join('\n')}
 </head>
-<body>
+<body${p.cls ? ` class="${p.cls}"` : ''}>
 <a class="skip" href="#main">Skip to content</a>
-${header(p.path)}
+${p.header || header(p.path)}
 <main id="main">
 ${p.body}
 </main>
-${footer}
+${p.footer || footer}
+${toTop}
 </body>
 </html>
 `;

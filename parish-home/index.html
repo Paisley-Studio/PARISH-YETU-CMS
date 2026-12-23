@@ -154,7 +154,7 @@ async function signedInReader(){
  await Promise.all(SDK.map(u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.async=false;e.onload=ok;e.onerror=()=>no(new Error('Could not load '+u));document.head.appendChild(e)})));
  await Boot.ready;read=p=>FB.db.doc(p).get();
 }
-const SDK=['/js/vendor/firebase-10.14.1.js?v=78fb9a123e','/js/firebase-init.js?v=66261f388b','/js/core.js?v=fa4f949377'];
+const SDK=['/js/vendor/firebase-10.14.1.js?v=78fb9a123e','/js/firebase-init.js?v=66261f388b','/js/core.js?v=91ac0a0432'];
 
 const ACCENTS={burgundy:['#6E1725','#4A0E18','#F3E6E8'],navy:['#182A3A','#0E1A25','#E3E9EE'],green:['#1E6B4F','#123F2F','#E1EFE9'],gold:['#8A6D12','#5E4A0B','#F6EFD3'],purple:['#5B3A7A','#3A244F','#ECE5F3'],teal:['#0E7490','#0A4F62','#DDF0F4']};
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Weekdays','Holy days'];
